@@ -1,0 +1,119 @@
+import { test, expect } from "@playwright/test";
+import { sigefEndpoint } from "../src/features/boundaries/sigef";
+import { mockStyles, localTile, tiles } from "./tiles";
+
+test.beforeEach(async ({page}) => {
+  await mockStyles(page);
+  await page.route(tiles, localTile);
+});
+
+test("administrative archives load with HTTP range requests, and layer settings survive navigation", async ({page}) => {
+  const hits = new Set<string>();
+  page.on("response", response => {
+    if (response.status() === 206 && response.request().headers().range) hits.add(new URL(response.url()).pathname);
+  });
+  await page.goto("/en/app/");
+  const button = (name:string) => page.getByRole("button",{name,exact:true});
+  await button("Layers").click();
+  await expect.poll(() => hits.has("/tiles/states.pmtiles")).toBe(true);
+  await button("Municipalities").click();
+  await expect(button("Municipalities")).toHaveAttribute("aria-pressed","true");
+  await page.evaluate(() => sessionStorage.setItem("hectara.view",JSON.stringify({center:[-49,-19],zoom:8})));
+  await page.reload();
+  await button("Layers").click();
+  await expect(button("Municipalities")).toHaveAttribute("aria-pressed","true");
+  await expect.poll(() => hits.has("/tiles/municipalities.pmtiles")).toBe(true);
+  await expect(page.getByText("Could not load the map.")).toHaveCount(0);
+});
+
+test("SIGEF only activates at rural zoom and warns when records are truncated", async ({page}) => {
+  let calls = 0;
+  await page.route(sigefEndpoint+"**", route => {
+    calls++;
+    return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:{
+      type:"FeatureCollection",features:[],numberMatched:2000,
+    }});
+  });
+  await page.goto("/en/app/");
+  const button = (name:string) => page.getByRole("button",{name,exact:true});
+  await button("Layers").click();
+  await button("SIGEF").click();
+  await expect(page.getByText("Zoom in to level 12.")).toBeVisible();
+  expect(calls).toBe(0);
+  await button("View rural example").click();
+  await expect(page.getByText("Partial results. Zoom in further.")).toBeVisible();
+  expect(calls).toBe(1);
+  await button("SIGEF").click();
+  await expect(button("SIGEF")).toHaveAttribute("aria-pressed","false");
+});
+
+test("unavailable archives do not disable the underlying map", async ({page}) => {
+  await page.route("**/car.pmtiles",route=>route.abort());
+  await page.goto("/en/app/");
+  const button = (name:string) => page.getByRole("button",{name,exact:true});
+  await button("Layers").click();
+  await button("CAR").click();
+  await button("View rural example").click();
+  await expect(page.getByText("Archive unavailable.")).toBeVisible();
+  await expect(button("Property view")).toBeEnabled();
+  await page.locator("canvas").click({position:{x:220,y:310}});
+  await expect(page.locator("strong")).toHaveText("0 m");
+});
+
+test("mobile terrain controls request Rio exports and switch to relief", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  const requests = new Set<string>();
+  for (const domain of ["https://pgeo3.rio.rj.gov.br/**","https://s3.amazonaws.com/elevation-tiles-prod/**"]) {
+    await page.route(domain,route => {
+      requests.add(decodeURIComponent(route.request().url()));
+      return localTile(route);
+    });
+  }
+  await page.goto("/en/app/");
+  const button = (name:string) => page.getByRole("button",{name,exact:true});
+  await button("Layers").click();
+  await button("Rio · IPP").click();
+  await button("Flooding").click();
+  await expect(page.getByText(/200 m grid/)).toBeVisible();
+  await button("Explore Rio").click();
+  await expect.poll(() => [...requests].some(url=>url.includes("ISMFI") && /bbox=-[0-9]/.test(url))).toBe(true);
+  await page.getByRole("slider",{name:/Opacity/}).fill("35");
+  await button("Slope").click();
+  await expect(button("Flooding")).toHaveAttribute("aria-pressed","false");
+  await expect.poll(() => [...requests].some(url=>url.includes("Declividade"))).toBe(true);
+  await button("Relief").click();
+  await expect.poll(() => [...requests].some(url=>url.includes("terrarium"))).toBe(true);
+  await button("Relief").click();
+  await expect(page.getByRole("slider",{name:/Opacity/})).toHaveCount(0);
+  await expect(button("Property view")).toBeEnabled();
+});
+
+test("national overlays default to Brazil and request regional data outside Rio",async ({page})=>{
+  await page.addInitScript(()=>sessionStorage.setItem("hectara.view",JSON.stringify({center:[-60,-3],zoom:10})));
+  const seen = new Set<string>();
+  await page.route("https://geoservicos.ibge.gov.br/**",route=>{
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("srs")==="EPSG:3857" && Number(params.get("bbox")?.split(",")[0]) < -6000000) {
+      seen.add(params.get("layers")!);
+    }
+    return localTile(route);
+  });
+  let elevation = false;
+  await page.route("https://s3.amazonaws.com/elevation-tiles-prod/**",route=>{
+    elevation=true;
+    return localTile(route);
+  });
+  await page.goto("/en/app/");
+  const button = (name:string) => page.getByRole("button",{name,exact:true});
+  await button("Layers").click();
+  await expect(button("Brazil")).toHaveAttribute("aria-pressed","true");
+  for (const [label,pattern] of [["Flooding","inundacao"],["Waterways","drenagem"],["Protected","Conservacao"],
+    ["Vegetation","vegetacao"],["Land use","2020_Brasil"]]) {
+    await button(label).click();
+    await expect.poll(()=>[...seen].some(key=>key.includes(pattern))).toBe(true);
+  }
+  await button("Slope").click();
+  await expect.poll(()=>elevation).toBe(true);
+  await expect(page.getByText("30°+")).toBeVisible();
+  await expect(page.getByText("Could not load the map.")).toHaveCount(0);
+});

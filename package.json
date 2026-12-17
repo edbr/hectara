@@ -1,0 +1,48 @@
+{
+  "name": "hectara",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
+    "start": "serve out -l tcp://127.0.0.1:3000",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "predev": "node scripts/local-tiles.mjs public",
+    "prebuild": "node scripts/local-tiles.mjs detach",
+    "postbuild": "node scripts/local-tiles.mjs out"
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.0.2",
+    "@turf/distance": "^7",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.0",
+    "geist": "^1.3.0",
+    "lucide-react": "^1.93.0",
+    "maplibre-gl": "^5",
+    "next": "^16",
+    "next-intl": "^4",
+    "pmtiles": "^4.5.0",
+    "react": "^19",
+    "react-dom": "^19",
+    "tailwind-merge": "^2.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.40.0",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "autoprefixer": "^10",
+    "eslint": "^9",
+    "eslint-config-next": "^16",
+    "postcss": "^8.4.33",
+    "serve": "^14",
+    "shadcn": "^4.24.1",
+    "tailwindcss": "^3.4.0",
+    "tailwindcss-animate": "^1",
+    "typescript": "^5.3.0",
+    "vitest": "^4"
+  }
+}

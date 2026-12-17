@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 165 25% 16%;
+    --primary: 166 25% 26%;
+    --primary-foreground: 0 0% 100%;
+    --water: 192 20% 57%;
+    --route: 21 98% 51%;
+    --secondary: 96 43% 86%;
+    --secondary-foreground: var(--foreground);
+    --muted: 192 18% 93%;
+    --muted-foreground: 184 14% 34%;
+    --accent: 74 95% 71%;
+    --accent-foreground: var(--foreground);
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 192 14% 83%;
+    --input: 192 14% 83%;
+    --ring: var(--primary);
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --muted: 0 0% 14.9%;
+    --muted-foreground: 240 5% 64.9%;
+    --accent: 240 3.7% 15.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 240 4.9% 83.9%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    font-family: var(--font-geist-sans), sans-serif;
+    @apply bg-background text-foreground;
+  }
+}
+
+/* Keep credits expanded without covering the metric scale. */
+.maplibregl-map .maplibregl-ctrl-bottom-left {
+  bottom: 28px;
+}
+.maplibregl-map .maplibregl-ctrl-attrib {
+  max-width: calc(100vw - 1rem);
+}
+
+[data-drawing="true"] .maplibregl-canvas {
+  cursor: crosshair;
+}
+
+.search-pin {
+  width: 28px;
+  height: 34px;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px #0005);
+}
+.search-pin::before {
+  content: "";
+  display: block;
+  width: 28px;
+  height: 28px;
+  border: 3px solid white;
+  border-radius: 50% 50% 50% 0;
+  background: radial-gradient(white 25%, hsl(var(--primary)) 28%);
+  transform: rotate(-45deg);
+}
