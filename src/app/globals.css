@@ -1,3 +1,4 @@
+@import '@clerk/ui/themes/shadcn.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -77,3 +78,41 @@
   background: radial-gradient(white 25%, hsl(var(--primary)) 28%);
   transform: rotate(-45deg);
 }
+
+/* Keep Clerk controls outlined even when the theme resets native borders. */
+.account-screen :is(.cl-socialButtonsBlockButton, .cl-socialButtonsIconButton, .cl-formFieldInput:where(:not([type="checkbox"])), .cl-formButtonPrimary) {
+  border: 1px solid #758a83 !important;
+  border-radius: 8px;
+  min-height: 46px;
+  box-shadow: none;
+}
+.account-screen :is(.cl-socialButtonsBlockButton, .cl-socialButtonsIconButton) {
+  background: white;
+  color: #193830;
+  font-size: 15px;
+  font-weight: 500;
+}
+.account-screen :is(.cl-socialButtonsBlockButton, .cl-socialButtonsIconButton):hover {
+  background: #edf4f1;
+  border-color: #31534b !important;
+}
+.account-screen .cl-formFieldInput:not([type="checkbox"]) {
+  background: white;
+  font-size: 16px;
+  padding-inline-start: 12px;
+}
+.account-screen .cl-formFieldInput::placeholder { color: #62716c; }
+.account-screen .cl-formButtonPrimary {
+  background: #31534b;
+  border-color: #24463d !important;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+}
+.account-screen .cl-formButtonPrimary:hover { background: #24463d; }
+.account-screen .cl-dividerLine { background-color: #c4d0cc; }
+.account-screen :is(input, button, a):focus-visible {
+  outline: 3px solid #267561 !important;
+  outline-offset: 2px;
+}
+.account-screen .cl-formFieldInput[aria-invalid="true"] { border-color: #b42318 !important; }

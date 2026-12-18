@@ -11,6 +11,7 @@ type Shape = { vertices: Vertex[]; holes: Vertex[][] };
 export type State = Measurement & Shape & {
   history: Shape[];
   future: Shape[];
+  closed?: boolean;
   beforeDrag?: Vertex[];
 };
 export const initial: State = { status: "drawing", vertices: [], holes: [], history: [], future: [] };
@@ -19,7 +20,7 @@ export type Action =
   | { type: "move"; id: string; coordinate: Coordinate }
   | { type: "cut"; ring: Vertex[] }
   | { type: "restore"; state: State }
-  | { type: "drop" | "cancel" | "undo" | "redo" | "clear" | "finish" | "edit" };
+  | { type: "drop" | "cancel" | "undo" | "redo" | "clear" | "finish" | "close" | "edit" };
 
 export function validCoordinate(value: unknown): value is Coordinate {
   return Array.isArray(value) && value.length === 2 &&
@@ -55,14 +56,14 @@ export function restore(value: unknown): State {
   const history = readStack(saved.history);
   const future = readStack(saved.future);
   const status = saved.status === "completed" && saved.vertices.length >= 1 ? "completed" : "drawing";
-  return { vertices: saved.vertices, status, history, future, holes };
+  return { ...(saved.closed && status==="completed" && saved.vertices.length>=3 ? {closed:true} : {}), vertices: saved.vertices, status, history, future, holes };
 }
 
 export function reduce(state: State, action: Action): State {
   const { vertices, history, beforeDrag } = state;
   if (action.type === "restore") return action.state;
   if (action.type === "clear") return initial;
-  if (action.type === "edit") return { ...state, status: "drawing" };
+  if (action.type === "edit") return { ...state, status: "drawing", closed:undefined };
   if (state.status === "completed") return state;
   const shape = {vertices, holes:state.holes};
   function commit(next:Shape, prior=shape):State {
@@ -92,6 +93,8 @@ export function reduce(state: State, action: Action): State {
       const holes = [...state.holes,action.ring];
       return validVertices(action.ring) && netArea(vertices,holes) ? commit({vertices,holes}) : state;
     }
+    case "close":
+      return vertices.length >= 3 ? {...state,status:"completed",closed:true} : state;
     case "finish":
       return vertices.length >= 1 ? { ...state, status: "completed" } : state;
     case "undo":
@@ -103,10 +106,11 @@ export function reduce(state: State, action: Action): State {
   }
 }
 
-export function measure(vertices: Vertex[]) {
+export function measure(vertices: Vertex[], closed = false) {
   if (!validVertices(vertices)) throw new RangeError("Invalid vertices");
   const segmentsMeters = vertices.slice(1).map((v, i) =>
     distance(vertices[i].coordinate, v.coordinate, { units: "meters" }));
+  if (closed && vertices.length>=3) segmentsMeters.push(distance(vertices[vertices.length-1].coordinate,vertices[0].coordinate,{units:"meters"}));
   return { segmentsMeters, totalMeters: segmentsMeters.reduce((sum, meters) => sum + meters, 0) };
 }
 

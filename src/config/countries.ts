@@ -28,3 +28,10 @@ export const countries = {
 } as const satisfies Record<string, Country>;
 
 export const country = countries.BR;
+
+// Allow space on both sides of the center for the search bar and credits.
+// Brazil spans about 42° of longitude and 42° of Web Mercator latitude.
+export function brazilZoom(width:number,height:number) {
+  const available = Math.max(64,Math.min(width-44,height-138));
+  return Math.max(0,Math.log2(available*360/(512*46)));
+}

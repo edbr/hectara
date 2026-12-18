@@ -1,11 +1,12 @@
+import { selection } from "./selection";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { midpoint, type Vertex } from "./model";
 
 export const sourceId = "hectara-measurement";
 
-export function geometry(vertices: Vertex[], labels: string[], close = false, holes: Vertex[][] = []): GeoJSON.FeatureCollection {
+export function geometry(vertices: Vertex[], labels: string[], close = false, holes: Vertex[][] = [], selecting = close, closedLine = false): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = vertices.map(({ id, coordinate }, i) => ({
-    type: "Feature", id, properties: { kind: "vertex", text: String(i + 1) },
+    type: "Feature", id, properties: { kind: selecting ? "handle" : "vertex", text: String(i + 1) },
     geometry: { type: "Point", coordinates: coordinate },
   }));
   if (vertices.length > 1) {
@@ -20,9 +21,10 @@ export function geometry(vertices: Vertex[], labels: string[], close = false, ho
       features.push({type:"Feature", properties:{}, geometry:{type:"Polygon",coordinates:[coordinates,...rings]}});
       for (const ring of rings) features.push({type:"Feature",properties:{},geometry:{type:"LineString",coordinates:ring}});
     }
+    if (closedLine && !close && coordinates.length>=3) coordinates.push(coordinates[0]);
     features.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates } });
     labels.forEach((text, i) => {
-      const center = midpoint(vertices[i].coordinate, vertices[i + 1].coordinate);
+      const center = midpoint(vertices[i].coordinate, vertices[(i + 1) % vertices.length].coordinate);
       if (center) features.push({
         type: "Feature", properties: { kind: "segment", text },
         geometry: { type: "Point", coordinates: center },
@@ -37,17 +39,29 @@ export function installLayers(map: MapLibreMap, data: GeoJSON.FeatureCollection)
   map.addSource(source, { type: "geojson", data });
   map.addLayer({
     id: "hectara-area", type: "fill", source, filter: ["==", "$type", "Polygon"],
-    paint: { "fill-color": "#ff6816", "fill-opacity": 0.28 },
+    paint: { "fill-color": selection.fill, "fill-opacity": selection.opacity },
   });
-  for (const [id, width, color] of [["outline", 7, "#fff"], ["line", 4, "#ff6816"]] as const) {
+  for (const [id, width, color, opacity] of [
+    ["outline", 5, selection.handle, 0.4],
+    ["line", 3, selection.stroke, 1],
+  ] as const) {
     map.addLayer({
       id: "hectara-" + id, type: "line", source, filter: ["==", "$type", "LineString"],
-      paint: { "line-color": color, "line-width": width },
+      layout: { "line-join":"round", "line-cap":"round" },
+      paint: {
+        "line-color": color,
+        "line-opacity": opacity,
+        "line-width": width,
+      },
     });
   }
   map.addLayer({
     id: "hectara-points", type: "circle", source, filter: ["==", "kind", "vertex"],
-    paint: { "circle-color": "#32534b", "circle-radius": 12, "circle-stroke-color": "#fff", "circle-stroke-width": 2 },
+    paint: { "circle-color": selection.handle, "circle-radius": 12, "circle-stroke-color": "#fff", "circle-stroke-width": 2 },
+  });
+  map.addLayer({
+    id:"hectara-handles",type:"circle",source,filter:["==","kind","handle"],
+    paint:{"circle-color":selection.handle,"circle-radius":5.5,"circle-stroke-color":selection.rim,"circle-stroke-width":2.5},
   });
   for (const kind of ["segment", "vertex"]) {
     const vertex = kind === "vertex";
@@ -67,7 +81,7 @@ export function installLayers(map: MapLibreMap, data: GeoJSON.FeatureCollection)
 
 // Destination points on the same sphere used for distance measurements.
 export function circleGeometry(vertices:Vertex[], radius:number) {
-  const collection = geometry(vertices,[]);
+  const collection = geometry(vertices,[],false,[],true);
   if (vertices.length!==2 || !radius) return collection;
   const rad = Math.PI/180;
   const [lon,lat] = vertices[0].coordinate;

@@ -4,6 +4,8 @@ import { localTile, mockStyles, tiles } from "./tiles";
 test.beforeEach(async ({ page }) => {
   await mockStyles(page);
   await page.route(tiles, localTile);
+  // Keep the entire drawing fixture on land at neighborhood scale.
+  await page.addInitScript(()=>sessionStorage.setItem("hectara.view",JSON.stringify({center:[-47.9,-15.8],zoom:14})));
   await page.goto("/en/app/");
   await expect(page.getByText("OpenStreetMap contributors")).toBeVisible();
   await expect(page.getByText("Loading map…")).toHaveCount(0);
@@ -108,14 +110,20 @@ test("cutouts preview and redo restore the net gravel volume", async ({page}) =>
   await tap(150,180); await tap(600,180); await tap(600,470); await tap(150,470);
   const output = page.locator("aside output");
   const full = await output.innerText();
+  const summary = page.locator("[data-selection-summary] dd");
+  await expect(summary).toHaveCount(2);
+  const [area,perimeter] = await summary.allTextContents();
   await button("Cut out").click();
   await tap(270,250); await tap(400,250); await tap(400,360);
   await expect(button("Apply")).toBeEnabled();
   await button("Apply").click();
   await expect(output).not.toHaveText(full);
   const net = await output.innerText();
+  await expect(summary.first()).not.toHaveText(area);
+  await expect(summary.last()).toHaveText(perimeter);
   await button("Undo").click();
   await expect(output).toHaveText(full);
+  await expect(summary.first()).toHaveText(area);
   await button("Redo").click();
   await expect(output).toHaveText(net);
   await page.reload();
@@ -126,7 +134,7 @@ test("Walk filters inaccurate fixes and stops the GPS watch", async ({page}) => 
   await page.evaluate(() => {
     Object.defineProperty(navigator,"geolocation",{value:{
       watchPosition(callback:PositionCallback) {
-        for (const [longitude,accuracy] of [[-44,80],[-43,4],[-43.0001,4]]) {
+        for (const [longitude,accuracy] of [[-44,80],[-46.65,4],[-46.6501,4]]) {
           callback({coords:{latitude:-23,longitude,accuracy}} as GeolocationPosition);
         }
         return 7;
@@ -170,4 +178,53 @@ test("mobile tools reuse an outline, preserve job inputs and isolate circle and 
   await expect(page.getByLabel("Depth (cm)")).toHaveValue("8");
   await choose("Area");
   await expect(output).toHaveText(original);
+});
+
+for (const touch of [false,true]) test.describe(touch ? "touch closure" : "mouse closure",()=>{
+  test.use({hasTouch:touch});
+  test("point 1 closes the path and Edit reopens it",async ({page})=>{
+    const canvas=page.locator("canvas");
+    const select=(x:number,y:number)=>touch ? canvas.tap({position:{x,y}}) : canvas.click({position:{x,y}});
+    const segments=page.locator("aside li");
+    const total=page.locator("aside strong");
+    await select(180,270);
+    await select(400,210);
+    await select(180,270);
+    await select(480,390);
+    await expect(segments).toHaveCount(2);
+    const open=await total.innerText();
+    await select(180,270);
+    await expect(segments.last()).toContainText("3 → 1");
+    await expect(total).not.toHaveText(open);
+    await select(550,420);
+    await expect(segments).toHaveCount(3);
+    await page.reload();
+    await expect(segments.last()).toContainText("3 → 1");
+    await page.getByRole("button",{name:"Edit",exact:true}).click();
+    await expect(total).toHaveText(open);
+    await expect(segments).toHaveCount(2);
+  });
+});
+
+test("editing a finished distance keeps the lime selection stroke", async ({page}) => {
+  const canvas = page.locator("canvas");
+  for (const x of [180, 520]) await canvas.click({position:{x,y:270}});
+  for (const name of ["Finish","Edit"]) await page.getByRole("button",{name,exact:true}).click();
+  const bounds = (await canvas.boundingBox())!;
+  await expect.poll(async () => {
+    const sample = await page.screenshot({clip:{x:bounds.x+230,y:bounds.y+265,width:30,height:10}});
+    return page.evaluate(async png => {
+      const img = new Image();
+      img.src = "data:image/png;base64,"+png;
+      await img.decode();
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.drawImage(img,0,0);
+      const pixels = ctx.getImageData(0,0,img.width,img.height).data;
+      let lime = 0;
+      for (let i=0;i<pixels.length;i+=4) {
+        if (Math.abs(pixels[i]-210)<5 && pixels[i+1]>250 && Math.abs(pixels[i+2]-85)<5) lime++;
+      }
+      return lime;
+    },sample.toString("base64"));
+  }).toBeGreaterThan(20);
 });

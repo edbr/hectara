@@ -10,10 +10,10 @@ test.beforeEach(async ({page}) => {
 });
 
 test("local coordinate entry and touch selection preserve the path", async ({page}) => {
-  await page.locator("canvas").tap({position:{x:120,y:245}});
+  await page.locator("canvas").tap({position:{x:195,y:210}});
   await expect(page.locator("strong")).toHaveText("0 m");
   const input = page.getByRole("combobox");
-  await input.fill("-22,95; -43,17");
+  await input.fill("-22,95; -43,19");
   await page.getByRole("option").tap();
   await expect(page.locator(".search-pin")).toBeVisible();
   await expect(page.getByRole("button",{name:"Visão geral"})).toBeVisible();
@@ -50,4 +50,19 @@ test("partial addresses, keyboard selection and no matches", async ({page}) => {
   await expect(page.locator("strong")).toHaveText("—");
   await input.fill("xyzxyz");
   await expect(page.getByText(/Nenhum resultado/)).toBeVisible();
+});
+
+test("the first address takes precedence over a previous view and opens without drawing",async ({page})=>{
+  await page.evaluate(()=>sessionStorage.setItem("hectara.view",JSON.stringify({center:[-53,-14],zoom:8})));
+  await page.goto("/");
+  await page.getByRole("combobox").fill("-23.5615, -46.656");
+  await page.getByRole("option").tap();
+  await expect(page).toHaveURL("/pt-br/app/");
+  await expect(page.locator(".search-pin")).toBeVisible();
+  await expect(page.getByRole("combobox")).toHaveValue("-23.5615, -46.656");
+  await expect(page.getByRole("button",{name:"Visão geral"})).toBeEnabled();
+  await expect(page.locator("strong")).toHaveText("—");
+  const view = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("hectara.view")!));
+  expect(view.zoom).toBe(19);
+  expect(view.center[0]).toBeCloseTo(-46.656,5);
 });

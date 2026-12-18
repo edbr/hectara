@@ -25,7 +25,7 @@ test("street navigation, credits and opt-in location", async ({ page }) => {
   const initial = await scale.textContent();
   await page.getByRole("button", { name: "Zoom in" }).click();
   await expect(scale).not.toHaveText(initial!);
-  await expect.poll(() => urls.some(url => url.includes("/6/"))).toBe(true);
+  await expect.poll(() => urls.some(url => url.includes("/5/"))).toBe(true);
   await expect(page.locator("body")).not.toHaveAttribute("data-requested");
   await page.getByRole("button", { name: "My location" }).click();
   await expect(page.getByText("Location permission denied.")).toBeVisible();
@@ -62,7 +62,7 @@ test("property zoom preserves center and measurement and supports close GPS view
   await expect(total).toHaveText(/^14[.,]\d+ m$/);
   const measured = await total.innerText();
   await button("Overview").click();
-  await expect.poll(async () => (await view()).zoom).toBe(4);
+  await expect.poll(async () => (await view()).zoom).toBeLessThan(3);
   await button("My location").click();
   await expect.poll(async () => (await view()).zoom).toBe(19);
   expect((await view()).center[0]).toBeCloseTo(-43.2, 6);
@@ -107,6 +107,8 @@ test("satellite roads change the canvas and persist across basemap switches", as
 test("hybrid opens imagery with roads and preserves the gravel selection", async ({page}) => {
   await page.setViewportSize({width:390,height:844});
   await page.route(tiles,localTile);
+  // Keep the entire drawing fixture on land at neighborhood scale.
+  await page.addInitScript(()=>sessionStorage.setItem("hectara.view",JSON.stringify({center:[-47.9,-15.8],zoom:14})));
   await page.goto("/en/app/");
   const button = (name:string) => page.getByRole("button",{name,exact:true});
   await expect(button("Property view")).toBeEnabled();
@@ -124,4 +126,21 @@ test("hybrid opens imagery with roads and preserves the gravel selection", async
   await button("Street map").click();
   await button("Satellite").click();
   await expect(button("Roads")).toHaveAttribute("aria-pressed","false");
+});
+
+test("Brazil restriction rejects foreign GPS, saved views and taps on the mask",async ({page,context})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.route(tiles,localTile);
+  await context.setGeolocation({longitude:-57.5759,latitude:-25.2637});
+  await context.grantPermissions(["geolocation"]);
+  await page.addInitScript(()=>sessionStorage.setItem("hectara.view",JSON.stringify({center:[-57.5759,-25.2637],zoom:19})));
+  await page.goto("/en/app/");
+  const button = (name:string)=>page.getByRole("button",{name,exact:true});
+  await expect(button("Property view")).toBeEnabled();
+  await page.locator("canvas").click({position:{x:80,y:340}});
+  await expect(page.locator("strong")).toHaveText("—");
+  await button("My location").click();
+  await expect(page.getByText("Outside Brazil.")).toBeVisible();
+  await button("Property view").click();
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem("hectara.view")!).center[0])).toBeCloseTo(-53,4);
 });

@@ -48,7 +48,7 @@ export function MeasurementPanel({ tools, busy, tool, setTool, meters, area, loc
         <strong className="block break-words text-2xl tabular-nums text-accent" style={{fontFamily:"var(--font-geist-mono)"}}>
           {count ? total : "—"}
         </strong>
-        <p className="text-sm">{done ? t.completed : count ? t.nextPoint : t.empty + " · " + t.start}</p>
+        <p className="text-sm">{done ? t.completed : count >= 3 ? t.closePath : count ? t.nextPoint : t.empty + " · " + t.start}</p>
       </div>}
       <div className="mb-3 grid">
         <Button className="bg-primary text-white hover:bg-foreground disabled:opacity-50" disabled={busy || (!done && (isArea(tool) ? !area : count < (tool==="marker" ? 1 : 2))) || !!state.beforeDrag}
@@ -60,8 +60,8 @@ export function MeasurementPanel({ tools, busy, tool, setTool, meters, area, loc
       <p className="my-3 text-xs text-muted-foreground">{t.disclaimer}</p>
       {distanceMode && labels.length > 0 && <ol aria-label={t.segment} className="divide-y text-sm">
         {labels.map((label, i) => (
-          <li key={state.vertices[i+1].id} className="flex flex-wrap justify-between gap-1 py-3">
-            <span>{t.segment} {i+1} → {i+2}</span><span className="font-medium tabular-nums">{label}</span>
+          <li key={state.vertices[(i+1)%count].id} className="flex flex-wrap justify-between gap-1 py-3">
+            <span>{t.segment} {i+1} → {(i+1)%count+1}</span><span className="font-medium tabular-nums">{label}</span>
           </li>
         ))}
       </ol>}

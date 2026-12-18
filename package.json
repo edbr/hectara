@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
-    "start": "serve out -l tcp://127.0.0.1:3000",
+    "start": "npx --yes wrangler@4.175.0 dev --local --port 3000",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
@@ -15,6 +15,11 @@
     "postbuild": "node scripts/local-tiles.mjs out"
   },
   "dependencies": {
+    "@clerk/backend": "^3.40.0",
+    "@clerk/localizations": "^4.30.0",
+    "@clerk/nextjs": "^7.15.2",
+    "@clerk/react": "^6.22.3",
+    "@clerk/ui": "^1.48.0",
     "@radix-ui/react-slot": "^1.0.2",
     "@turf/distance": "^7",
     "class-variance-authority": "^0.7.0",

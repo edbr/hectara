@@ -1,3 +1,4 @@
+import { inBrazil } from "../../config/brazil";
 import { validCoordinate, type Coordinate } from "../measurement/model";
 import type { Locale } from "../../i18n/locales";
 
@@ -29,7 +30,7 @@ export function coordinates(text: string): Place | "invalid" | null {
   const lat = Number(pair[1].replace(",", "."));
   const lon = Number(pair[2].replace(",", "."));
   const center: Coordinate = [lon, lat];
-  return validCoordinate(center) ? { name: lat + ", " + lon, center, zoom: 19 } : "invalid";
+  return validCoordinate(center) && inBrazil(center) ? { name: lat + ", " + lon, center, zoom: 19 } : "invalid";
 }
 
 export function parseResults(features: unknown): Place[] {
@@ -38,12 +39,12 @@ export function parseResults(features: unknown): Place[] {
   for (const feature of features) {
     const center = feature?.center ?? feature?.geometry?.coordinates;
     const name = feature?.place_name ?? feature?.text;
-    if (!validCoordinate(center) || typeof name !== "string" || !name.trim()) continue;
+    if (!validCoordinate(center) || !inBrazil(center) || typeof name !== "string" || !name.trim()) continue;
     const kind = feature.place_type?.[0];
     const exact = ["address", "poi", "building", "house"].includes(kind);
     const zoom = exact ? 19 : kind === "street" ? 16 : 14;
     const box = feature.bbox;
-    const bounds = Array.isArray(box) && box.length === 4 &&
+    const bounds = !exact && Array.isArray(box) && box.length === 4 &&
       validCoordinate(box.slice(0,2)) && validCoordinate(box.slice(2)) &&
       box[0] < box[2] && box[1] < box[3] ? box as Place["bounds"] : undefined;
     results.push({name, center, zoom, bounds});

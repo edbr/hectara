@@ -54,12 +54,18 @@ export function bindDrawing(map: MapLibreMap, current: () => Measurement | null,
     if (!gesture || gesture.pointer !== e.pointerId) return;
     const { vertex, moved, x, y } = gesture;
     gesture = undefined;
+    const end = point(e);
     if (vertex) {
       map.dragPan.enable();
-      dispatch({ type: "drop" });
+      const state = current();
+      const tapped = !moved && Math.hypot(end[0]-x,end[1]-y) <= 6;
+      if (tapped && state?.status === "drawing" && state.vertices.length >= 3 && vertex === state.vertices[0].id) {
+        dispatch({ type: "close" });
+      } else {
+        dispatch({ type: "drop" });
+      }
       return;
     }
-    const end = point(e);
     if (moved || Math.hypot(end[0] - x, end[1] - y) > 6 || current()?.status !== "drawing") return;
     if (lastTap && e.timeStamp - lastTap.time < 350 &&
         Math.hypot(end[0] - lastTap.x, end[1] - lastTap.y) < 14) return;

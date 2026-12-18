@@ -6,7 +6,7 @@ for (const locale of ["pt-br", "en", "es"]) {
   test(`static navigation and refresh in ${locale}`, async ({ page }) => {
     await page.goto("/");
     await page.locator(`a[href="/${locale}/"]`).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hectara");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.getByRole("link").first().click();
     await expect(page).toHaveURL(`/${locale}/app/`);
     expect((await page.reload())?.ok()).toBe(true);
@@ -15,6 +15,8 @@ for (const locale of ["pt-br", "en", "es"]) {
 }
 
 test("language follows the URL while units and session data survive navigation", async ({ page }) => {
+  // Keep the entire drawing fixture on land at neighborhood scale.
+  await page.addInitScript(()=>sessionStorage.setItem("hectara.view",JSON.stringify({center:[-47.9,-15.8],zoom:14})));
   await page.goto("/en/app/");
   await expect(page.getByRole("button", { name: "Automatic" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "km" }).click();

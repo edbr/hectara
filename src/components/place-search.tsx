@@ -9,15 +9,16 @@ import { Button } from "./ui/button";
 
 type Props = {
   locale: Locale;
-  map: React.RefObject<MapLibreMap | null>;
+  initialName?:string;
+  map?: React.RefObject<MapLibreMap | null>;
   onSelect: (place: Place | null) => void;
 };
 
-export function PlaceSearch({ locale, map, onSelect }: Props) {
+export function PlaceSearch({ locale, map, onSelect, initialName }: Props) {
   const t = messages[locale];
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialName ?? "");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [results, setResults] = useState<Place[]>([]);
@@ -40,7 +41,7 @@ export function PlaceSearch({ locale, map, onSelect }: Props) {
       if (/^[+-][0-9.,; +\-]*$/.test(query)) return setMessage(t.searchTip);
       if (!searchKey) return setMessage(t.coordsOnly);
       if (query.length < 3) return setMessage(t.searchTip);
-      const instance = map.current;
+      const instance = map?.current;
       const near = instance && instance.getZoom() >= 10 ? instance.getCenter().wrap().toArray() : undefined;
       const timeout = window.setTimeout(() => controller.abort("timeout"), 10000);
       try {
@@ -84,7 +85,7 @@ export function PlaceSearch({ locale, map, onSelect }: Props) {
   }
 
   return (
-    <div className="min-w-0 max-w-md flex-1"
+    <div className="min-w-0 max-w-md flex-1 text-left"
       onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <div className="flex items-center rounded-xl border bg-white pl-3 shadow focus-within:ring-2 focus-within:ring-primary">
         <Search size={18} className="shrink-0 text-muted-foreground" aria-hidden />

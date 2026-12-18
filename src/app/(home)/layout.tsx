@@ -1,3 +1,4 @@
+import { AccountProvider } from "@/components/account";
 import type { Metadata } from "next";
 import "../globals.css";
 import { GeistSans } from "geist/font/sans";
@@ -18,7 +19,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <body className={fonts}>
-        {children}
+        <AccountProvider locale="pt-br">{children}</AccountProvider>
       </body>
     </html>
   );

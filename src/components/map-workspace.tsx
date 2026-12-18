@@ -8,9 +8,11 @@ import { slopeTile } from "@/features/boundaries/national";
 import { BoundaryLayers } from "./boundary-layers";
 import { hybridLayerIds, roadLayerIds, showRoads } from "@/features/roads";
 import { satellite, streetStyle } from "@/config/basemaps";
-import { country } from "@/config/countries";
+import { clampBrazil, inBrazil, maskOutsideBrazil } from "@/config/brazil";
+import { brazilZoom, country } from "@/config/countries";
 import { distance } from "@turf/distance";
 import { DrawingTools } from "./drawing-tools";
+import { circleStats, outerPerimeter } from "@/features/measurement/selection";
 import { netArea } from "@/features/measurement/gravel";
 import { isArea, jobs, measures, type Tool } from "@/features/measurement/jobs";
 import { circleGeometry, geometry, installLayers, sourceId } from "@/features/measurement/layers";
@@ -20,7 +22,7 @@ import { formatDistance, type UnitPreference } from "@/features/measurement/unit
 import { MeasurementPanel } from "./measurement-panel";
 import { tags, messages, type Locale } from "@/i18n/locales";
 import { PlaceSearch } from "./place-search";
-import type { Place } from "@/features/search/places";
+import { coordinates, type Place } from "@/features/search/places";
 import { MapHelp } from "./map-help";
 import { Button } from "./ui/button";
 
@@ -32,6 +34,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibreMap | null>(null);
   const pin = useRef<import("maplibre-gl").Marker | null>(null);
+  const [initialName,setInitialName] = useState("");
   const overview = useRef<number>(15);
   const [zoom, setZoom] = useState<number>(country.zoom);
   const [roads, setRoads] = useState(false);
@@ -41,7 +44,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
   const roadPreference = useRef(false);
   const [imagery, setImagery] = useState(false);
   const [phase, setPhase] = useState<"loading" | "missing" | "failure" | "ready">("loading");
-  const [location, setLocation] = useState<"denied" | "unavailable" | "locating" | null>(null);
+  const [location, setLocation] = useState<"outsideBrazil" | "denied" | "unavailable" | "locating" | null>(null);
   const [attempt, setAttempt] = useState(0);
   const changeStyle = useRef<(useSatellite: boolean) => void>(() => {});
 
@@ -57,7 +60,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
   const [storageError, setStorageError] = useState(false);
   const [restored, setRestored] = useState(false);
   const active = useRef<Measurement | null>(null);
-  const result = useMemo(() => measure(state.vertices), [state.vertices]);
+  const result = useMemo(() => measure(state.vertices, !polygon && !!state.closed), [state.vertices, state.closed, polygon]);
   const labels = useMemo(() => result.segmentsMeters.map(m => formatDistance(m, tags[locale], unit)), [result, locale, unit]);
 
   const [draft, draw] = useReducer(reduce,initial);
@@ -67,6 +70,8 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
   const edit = useRef<(action:Action)=>void>(dispatch);
   const area = useMemo(() => separate ? 0 : netArea(state.vertices,state.holes), [separate,state.vertices,state.holes]);
   const preview = cutting ? netArea(state.vertices,[...state.holes,draft.vertices]) : 0;
+  const stats = tool==="circle" ? circleStats(result.totalMeters) :
+    polygon && area ? {area:preview || area,perimeter:outerPerimeter(state.vertices,result.totalMeters)} : null;
   const data = useMemo(() => {
     if (tool==="circle") return circleGeometry(state.vertices,result.totalMeters);
     if (tool==="marker") {
@@ -75,10 +80,10 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
       return pins;
     }
     const holes = preview ? [...state.holes,draft.vertices] : state.holes;
-    const collection = geometry(state.vertices,polygon ? [] : labels,polygon && area>0,holes);
-    if (cutting) collection.features.push(...geometry(draft.vertices,[]).features);
+    const collection = geometry(state.vertices,polygon ? [] : labels,polygon && area>0,holes,polygon,!!state.closed && !polygon);
+    if (cutting) collection.features.push(...geometry(draft.vertices,[],false,[],true).features);
     return collection;
-  },[state.vertices,state.holes,labels,polygon,tool,result.totalMeters,area,preview,cutting,draft.vertices]);
+  },[state.vertices,state.holes,state.closed,labels,polygon,tool,result.totalMeters,area,preview,cutting,draft.vertices]);
 
   function toggleCut() {
     draw({type:"clear"});
@@ -101,6 +106,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
         const point:Coordinate = [coords.longitude,coords.latitude];
         setAccuracy(coords.accuracy);
         if (!validCoordinate(point) || !Number.isFinite(coords.accuracy) || coords.accuracy>20) return;
+        if (!inBrazil(point)) { setLocation("outsideBrazil"); stop(); return; }
         if (last && distance(last,point,{units:"meters"}) < Math.max(3,coords.accuracy/2)) return;
         last = point;
         changePath({type:"add",vertex:{id:crypto.randomUUID(),coordinate:point}});
@@ -143,11 +149,24 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
 
   useEffect(() => {
     active.current = restored && phase === "ready" && !walking ? (cutting ? draft : state) : null;
-    edit.current = cutting ? draw : action=>{
+    edit.current = action=>{
+      if (action.type==="close") {
+        if (separate) return;
+        if (cutting) {
+          if (preview) {
+            dispatch({type:"cut",ring:draft.vertices});
+            draw({type:"clear"});
+            setCutting(false);
+          }
+        } else if (!polygon || area) dispatch(action);
+        return;
+      }
       if (tool==="circle" && action.type==="add" && state.vertices.length>=2) return;
-      dispatch(action);
+      if ((action.type==="add" && !inBrazil(action.vertex.coordinate)) ||
+          (action.type==="move" && !inBrazil(action.coordinate))) return;
+      (cutting ? draw : dispatch)(action);
     };
-  }, [state,restored,phase,walking,cutting,draft,tool,dispatch]);
+  }, [state,restored,phase,walking,cutting,draft,tool,dispatch,separate,preview,polygon,area]);
 
   useEffect(() => {
     if (!restored || state.beforeDrag) return;
@@ -182,18 +201,37 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
       if (disposed || !container.current) return;
       gl.addProtocol("slope",slopeTile);
       gl.addProtocol("pmtiles", new Protocol().tile);
+      const nationalZoom = brazilZoom(container.current.clientWidth,container.current.clientHeight);
       let view = {};
+      let destination:Place|null = null;
       try {
+        const incoming = JSON.parse(sessionStorage.getItem("hectara.destination") ?? "null");
+        sessionStorage.removeItem("hectara.destination");
+        if (validCoordinate(incoming?.center) && inBrazil(incoming.center) && typeof incoming.name==="string" && Number.isFinite(incoming.zoom)) {
+          destination = incoming;
+        }
         const saved = JSON.parse(sessionStorage.getItem("hectara.view") ?? "null");
-        if (validCoordinate(saved?.center) && Number.isFinite(saved.zoom)) {
+        if (validCoordinate(saved?.center) && inBrazil(saved.center) && Number.isFinite(saved.zoom)) {
           view = { center: saved.center, zoom: saved.zoom };
         }
       } catch { /* The default country view is always available. */ }
+      const fallback = coordinates(window.location.hash.slice(1));
+      if (fallback && fallback!=="invalid") {
+        destination = fallback;
+        window.history.replaceState(null,"",window.location.pathname);
+      }
+      let instanceMinZoom = nationalZoom;
       const instance = new gl.Map({
         container: container.current,
         center: [...country.center],
-        zoom: country.zoom,
-        ...view,
+        zoom: nationalZoom,
+        ...(destination ? {} : view),
+        minZoom: nationalZoom,
+        renderWorldCopies:false,
+        transformConstrain(center,level) {
+          const [lng,lat] = clampBrazil(center.toArray());
+          return {center:new gl.LngLat(lng,lat),zoom:Math.min(maxZoom,Math.max(instanceMinZoom,level))};
+        },
         maxZoom,
         doubleClickZoom: false,
         dragRotate: false,
@@ -211,7 +249,12 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
       element.setAttribute("aria-hidden", "true");
       pin.current = new gl.Marker({ element, anchor: "bottom" });
       instance.addControl(new gl.ScaleControl({ maxWidth: 80 }), "bottom-left");
-      observer = new ResizeObserver(() => instance.resize());
+      observer = new ResizeObserver(() => {
+        const element = instance.getContainer();
+        instanceMinZoom = brazilZoom(element.clientWidth,element.clientHeight);
+        instance.setMinZoom(instanceMinZoom);
+        instance.resize();
+      });
       observer.observe(container.current);
       instance.touchZoomRotate.disableRotation();
       unbind = bindDrawing(instance, () => active.current, action => edit.current(action));
@@ -224,6 +267,16 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
           }));
         } catch { /* Storage may be unavailable. */ }
       });
+      if (destination) {
+        setInitialName(destination.name);
+        overview.current = nationalZoom;
+        pin.current.setLngLat(destination.center).addTo(instance);
+        if (destination.bounds) {
+          instance.fitBounds(destination.bounds,{padding:60,maxZoom:destination.zoom,animate:false});
+        } else {
+          instance.jumpTo({center:destination.center,zoom:destination.zoom});
+        }
+      }
       let satelliteActive = false;
       try {
         roadPreference.current = localStorage.getItem("hectara.roads") === "true";
@@ -238,6 +291,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
         setRoads(visible);
         showRoads(instance, ids, visible);
         installLayers(instance, latest.current);
+        maskOutsideBrazil(instance);
       });
       instance.on("error", event => {
         // Optional overlay failures must not disable drawing on the base map.
@@ -324,6 +378,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
     setLocation("locating");
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       if (instance !== map.current) return;
+      if (!inBrazil([coords.longitude,coords.latitude])) return setLocation("outsideBrazil");
       instance.easeTo({ center: [coords.longitude, coords.latitude], zoom: Math.max(instance.getZoom(), propertyZoom) });
       setLocation(null);
     }, (error) => {
@@ -337,7 +392,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
       <div data-drawing={state.status === "drawing" && phase === "ready"} ref={container} className="h-full w-full" />
       {phase !== "missing" && (
         <div className="absolute inset-x-3 top-3 z-10 flex items-stretch gap-1.5 sm:right-16 sm:gap-2">
-          <PlaceSearch locale={locale} map={map} onSelect={selectPlace} />
+          <PlaceSearch key={initialName} initialName={initialName} locale={locale} map={map} onSelect={selectPlace} />
           <Button className="shrink-0 rounded-xl bg-primary px-2 text-xs text-white shadow hover:bg-foreground lg:px-4 lg:text-sm"
             disabled={phase !== "ready"} onClick={togglePropertyView}>
             {zoom >= propertyZoom ? t.overview : t.property}
@@ -376,6 +431,20 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
           {roads && <span aria-hidden>{t.hybrid} · </span>}{t.roads}
         </Button>
       )}
+      {phase==="ready" && stats && stats.area>0 &&
+        <dl data-selection-summary className="pointer-events-none absolute bottom-14 left-1/2 flex w-max max-w-[94%] -translate-x-1/2 gap-5 rounded-2xl bg-[#12382fed] px-5 py-2.5 text-xs text-secondary shadow-lg backdrop-blur-sm sm:gap-10 sm:px-7 sm:py-3">
+          <div>
+            <dt>{t.area}</dt>
+            <dd className="text-lg font-semibold tabular-nums text-accent sm:text-xl">
+              {stats.area>=10000 ? (stats.area/10000).toLocaleString(tags[locale],{maximumFractionDigits:2})+" ha" :
+                stats.area.toLocaleString(tags[locale],{maximumFractionDigits:2})+" m²"}
+            </dd>
+          </div>
+          <div>
+            <dt>{t.perimeter}</dt>
+            <dd className="text-lg font-semibold tabular-nums text-white sm:text-xl">{formatDistance(stats.perimeter,tags[locale])}</dd>
+          </div>
+        </dl>}
       <MapHelp title={t.help} close={t.close} guide={t.guide} />
       <div className="absolute left-1/2 top-[68px] w-fit max-w-[58%] -translate-x-1/2 text-center text-xs">
         {!satellite && <p id="satellite-note" className="mt-1 rounded bg-white/95 px-2 py-1">{t.noSatellite}</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { distance } from "@turf/distance";
+import { circleStats, outerPerimeter } from "@/features/measurement/selection";
 import { messages, tags, type Locale } from "@/i18n/locales";
 import { estimate, jobs, fieldLabel, fieldValue, inputs, isArea, names, translate, type Job, type Settings, type Text, type Tool } from "@/features/measurement/jobs";
 import type { Vertex } from "@/features/measurement/model";
@@ -40,20 +40,19 @@ export function JobResult({tool,locale,vertices,area,meters}:Props) {
       <p key={id} className="py-1 font-mono text-xs">{i+1} · {lat.toFixed(6)}, {lng.toFixed(6)}</p>)}
   </div>;
   if (tool==="circle") {
-    const radius = 6371008.8;
-    const angle = meters/radius;
+    const circle = circleStats(meters);
     return <div className={card}>
       {n<2 ? tr(["Marque o centro e a borda.","Tap the center, then the edge.","Marca el centro y el borde."]) :
-        <><output className={headline}>{format(4*Math.PI*(radius*Math.sin(angle/2))**2,"m²")}</output>
+        <><output className={headline}>{format(circle.area,"m²")}</output>
         {tr(["Raio","Radius","Radio"])} · {format(meters,"m")}<br/>
-        {tr(["Circunferência","Circumference","Circunferencia"])} · {format(2*Math.PI*radius*Math.sin(angle),"m")}
+        {tr(["Circunferência","Circumference","Circunferencia"])} · {format(circle.perimeter,"m")}
         <p className="text-xs">{tr(["Arraste os pontos para ajustar.","Drag the points to adjust.","Arrastra los puntos para ajustar."])}</p></>}
     </div>;
   }
   const polygon = isArea(tool);
   const size = polygon ? area : meters;
   const hint = polygon ? n<3 ? t.trace : t.crossed : n ? t.nextPoint : t.start;
-  const perimeter = n>2 ? meters+distance(vertices[0].coordinate,vertices[n-1].coordinate,{units:"meters"}) : 0;
+  const perimeter = outerPerimeter(vertices,meters);
   if (tool==="area") return <div className={card}>{!area ? hint : <>
     <output className={headline}>{format(area,"m²")}</output>
     {format(area/10000,"ha")} · {tr(["Perímetro externo","Outer perimeter","Perímetro exterior"])} {format(perimeter,"m")}
