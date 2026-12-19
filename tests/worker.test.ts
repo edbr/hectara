@@ -157,3 +157,15 @@ it("requires email verification for owner access and revokes it when the secret 
   expect((await request("/tiles/a",undefined,cookie)).status).toBe(403);
   expect((await request("/en/app/",undefined,cookie)).headers.get("location")).toContain("billing=required");
 });
+
+it("invalidates undelivered links and logs only the Resend status and error code",async()=>{
+  const {env,request,api,sql}=fixture();
+  env.OWNER_EMAIL="owner@example.org";
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try{
+    api.mockResolvedValueOnce(Response.json({name:"validation_error",message:"Private delivery details"},{status:403}));
+    expect((await request("/api/billing/en/login",{email:env.OWNER_EMAIL})).status).toBe(503);
+    expect(log).toHaveBeenCalledWith("Resend rejected sign-in email",403,"validation_error");
+    expect(sql.prepare("SELECT count(*) AS total FROM credentials").get()?.total).toBe(0);
+  } finally {log.mockRestore();}
+});

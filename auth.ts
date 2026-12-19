@@ -55,11 +55,20 @@ export async function emailLink(env:Env,email:string,locale:string){
   const token=await issue(env.DB,account,"link",900);
   const link=env.APP_ORIGIN+"/"+locale+"/sign-in/#token="+token;
   const [subject,help]=mail[locale as keyof typeof mail]??mail.en;
-  const response=await fetch("https://api.resend.com/emails",{
-    method:"POST",headers:{Authorization:"Bearer "+env.RESEND_API_KEY,"Content-Type":"application/json"},
-    body:JSON.stringify({from:env.EMAIL_FROM,to:[email],subject,text:subject+"\n\n"+link+"\n\n"+help}),
-  });
-  if(!response.ok) throw new Error("Email delivery failed");
+  try {
+    const response=await fetch("https://api.resend.com/emails",{
+      method:"POST",headers:{Authorization:"Bearer "+env.RESEND_API_KEY,"Content-Type":"application/json"},
+      body:JSON.stringify({from:env.EMAIL_FROM,to:[email],subject,text:subject+"\n\n"+link+"\n\n"+help}),
+    });
+    if(response.ok) return;
+    const error=await response.json().catch(()=>null) as {name?:string}|null;
+    const code=error?.name && /^[a-z_]{1,64}$/.test(error.name)?error.name:"unknown";
+    console.error("Resend rejected sign-in email",response.status,code);
+  } catch {
+    console.error("Resend sign-in request failed");
+  }
+  await env.DB.prepare("DELETE FROM credentials WHERE digest=? AND kind='link'").bind(await digest(token)).run();
+  throw new Error("Email delivery failed");
 }
 const cookie="__Host-hectara";
 const lifetime=30*86400;
