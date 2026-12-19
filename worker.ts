@@ -3,6 +3,49 @@ import {billing,checkout,provision,webhook} from "./billing";
 import {digest,localSession,accountId,allowed,authenticate,clearCookie,emailLink,isOwner,session,type Env} from "./auth";
 import {isCycle} from "./src/config/plans";
 
+// Some ASSETS implementations ignore Range. PMTiles requires partial responses.
+// Skip chunks incrementally so parallel reads never buffer the entire archive.
+async function tileRange(asset: Response, range: string | null) {
+  const match = range?.match(/^bytes=(\d+)-(\d+)$/i);
+  if (!match || asset.status !== 200 || !asset.body) return asset;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  // The Workers binding may omit Content-Length even on a fixed-size asset.
+  let size = Number(asset.headers.get("content-length")) || undefined;
+  const reader = asset.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let offset = 0;
+  try {
+    while (offset <= end && start <= end && (!size || start < size)) {
+      const {value, done} = await reader.read();
+      if (done) {
+        size = offset;
+        break;
+      }
+      const base = offset;
+      offset += value.length;
+      if (offset > start) chunks.push(value.slice(Math.max(0, start - base), end + 1 - base));
+    }
+  } finally {
+    await reader.cancel();
+  }
+  if (!chunks.length) {
+    return new Response(null, {status:416, headers:size !== undefined ? {"Content-Range":"bytes */" + size} : {}});
+  }
+  const last = Math.min(end, offset - 1);
+  const body = new Uint8Array(last - start + 1);
+  let cursor = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, cursor);
+    cursor += chunk.length;
+  }
+  const headers = new Headers(asset.headers);
+  headers.set("Accept-Ranges", "bytes");
+  headers.set("Content-Range", `bytes ${start}-${last}/${size ?? "*"}`);
+  headers.set("Content-Length", String(body.length));
+  return new Response(body, {status:206, headers});
+}
+
 const worker = {
   async fetch(request:Request, env:Env):Promise<Response> {
     const url = new URL(request.url);
@@ -118,7 +161,8 @@ const worker = {
         return redirect(base+"plans/?billing=required");
       }
       const asset=await env.ASSETS.fetch(request);
-      const response=new Response(asset.body,asset);
+      const served=tile && request.method==="GET" ? await tileRange(asset,request.headers.get("range")) : asset;
+      const response=new Response(served.body,served);
       response.headers.set("Cache-Control","private, no-store");
       return response;
     } catch {

@@ -7,24 +7,7 @@ import shapely
 import shapely.geometry
 
 kind, path = sys.argv[1:3]
-if kind == "car":
-    import pyarrow.parquet as pq
-    import pyarrow.compute as pc
-    total = 0
-    for i, batch in enumerate(pq.ParquetFile(path).iter_batches(
-            batch_size=20000, columns=["des_condic", "geometry"])):
-        status = pc.utf8_lower(batch.column(0))
-        keep = pc.invert(pc.starts_with(pc.fill_null(status, ""), "cancelado"))
-        geometries = shapely.from_wkb(batch.column(1).filter(keep).to_numpy(zero_copy_only=False))
-        boundaries = shapely.boundary(geometries)
-        valid = ~(shapely.is_empty(boundaries) | shapely.is_missing(boundaries))
-        lines = shapely.to_geojson(boundaries[valid])
-        sys.stdout.write("\n".join(lines) + "\n")
-        total += len(lines)
-        if i % 20 == 0:
-            print(total, file=sys.stderr, flush=True)
-    print("CAR lines", total, file=sys.stderr)
-elif kind == "saopaulo":
+if kind == "saopaulo":
     from pathlib import Path
     seen = set()
     import os

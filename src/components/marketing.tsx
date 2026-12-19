@@ -457,7 +457,7 @@ export function Marketing({ locale }: { locale: Locale }) {
         <div>
           <b>Hectara</b>
           <p>{t.note}</p>
-          <small>IBGE · MapBiomas · INCRA / SIGEF · SICAR · OpenStreetMap</small>
+          <small>IBGE · MapBiomas · INCRA / SIGEF · OpenStreetMap</small>
         </div>
         <Preferences locale={locale} language={messages[locale].language} error={messages[locale].storage} />
       </footer>

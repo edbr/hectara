@@ -1,4 +1,4 @@
-import { Info, Leaf, Waves, Mountain, TrendingUp } from "lucide-react";
+import { Leaf, Waves, Mountain, TrendingUp } from "lucide-react";
 import { useEffect, useState, type RefObject } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import type { Locale } from "@/i18n/locales";
@@ -187,23 +187,9 @@ export function ParcelStats({ selection, locale }: { selection: Selection; local
     ]) ?? [];
   const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
   const meters = (n: number) => format.format(n) + " m";
-  const source = h?.local ? "Rio · LiDAR 2019 · 5 m" : "Mapzen · zoom 13";
+  const source = "Mapzen · zoom 13";
   return (
-    <div className="mt-3 space-y-2 leading-5 tabular-nums">
-      <Button
-        className="w-full bg-primary text-white"
-        disabled={current && !result}
-        onClick={() => {
-          setReport(undefined);
-          setRequest({ selection });
-        }}
-      >
-        {current && !result
-          ? translate(locale, ["Analisando…", "Analyzing…", "Analizando…"])
-          : result
-            ? translate(locale, ["Atualizar análise", "Refresh analysis", "Actualizar análisis"])
-            : translate(locale, ["Analisar medição", "Analyze measurement", "Analizar medición"])}
-      </Button>
+    <div className="mt-3 space-y-2 text-xs leading-5 tabular-nums">
       {current && result && (
         <section
           data-analysis
@@ -290,22 +276,28 @@ export function ParcelStats({ selection, locale }: { selection: Selection; local
                   value={river?.meters == null ? "—" : meters(river.meters)}
                   source={
                     translate(locale, ["Até 1 km", "Within 1 km", "Hasta 1 km"]) +
-                    (river ? " · " + (river.local ? "Rio · IPP" : "IBGE 1:250.000") : "")
+                    (river ? " · IBGE 1:250.000" : "")
                   }
                 />
               </>
             )}
           </dl>
-          <p className="flex gap-2 border-t border-[#e1ebe5] bg-[#f7faf8] px-3 py-2 text-[11px] leading-4 text-[#52685d]">
-            <Info size={14} className="mt-0.5 shrink-0" aria-hidden />
-            {translate(locale, [
-              "Estimativas por amostragem. O traço (—) indica dados ou escala insuficientes.",
-              "Sampled estimates. A dash (—) means insufficient data or scale.",
-              "Estimaciones por muestreo. El guion (—) indica datos o escala insuficientes.",
-            ])}
-          </p>
         </section>
       )}
+      <Button
+        className="w-full bg-primary text-white"
+        disabled={current && !result}
+        onClick={() => {
+          setReport(undefined);
+          setRequest({ selection });
+        }}
+      >
+        {current && !result
+          ? translate(locale, ["Analisando…", "Analyzing…", "Analizando…"])
+          : result
+            ? translate(locale, ["Atualizar análise", "Refresh analysis", "Actualizar análisis"])
+            : translate(locale, ["Analisar medição", "Analyze measurement", "Analizar medición"])}
+      </Button>
     </div>
   );
 }

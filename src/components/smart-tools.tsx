@@ -13,6 +13,7 @@ import { inBrazil } from "@/config/brazil";
 import { Button } from "./ui/button";
 
 type Props = {
+  host: HTMLElement | null;
   map: RefObject<MapLibreMap | null>;
   mode: "roads" | "similar" | "area";
   imagery: boolean;
@@ -68,7 +69,52 @@ function commit(rings: Coordinate[][], dispatch: Dispatch<Action>) {
   return true;
 }
 
-export function SmartTools({ map, locale, mode, imagery, state, dispatch, area }: Props) {
+export function EditButtons({
+  host,
+  locale,
+  active,
+  canPaint = false,
+  onChange,
+}: {
+  host: HTMLElement | null;
+  locale: Locale;
+  active: Mode | null;
+  canPaint?: boolean;
+  onChange?: (id: Mode) => void;
+}) {
+  const tr = (t: Text) => translate(locale, t);
+  const controls = [
+    ["select", MousePointer2, ["Selecionar", "Select", "Seleccionar"]],
+    ["paint", Brush, ["Pincel", "Brush", "Pincel"]],
+    ["erase", Eraser, ["Borracha", "Erase", "Borrador"]],
+  ] as const;
+  return (
+    <>
+      {host &&
+        createPortal(
+          <div className="order-[-1] grid gap-0.5 rounded-2xl border bg-white/95 p-1 backdrop-blur">
+            {controls.map(([id, Icon, label]) => (
+              <Button
+                key={id}
+                aria-label={tr(label)}
+                title={tr(label)}
+                className="flex-col rounded-xl px-1 text-[0px] md:text-[11px] aria-pressed:bg-primary aria-pressed:text-white disabled:opacity-40"
+                aria-pressed={active === id}
+                disabled={!onChange || (id !== "select" && !canPaint)}
+                onClick={() => onChange?.(id)}
+              >
+                <Icon size={19} />
+                {tr(label)}
+              </Button>
+            ))}
+          </div>,
+          host,
+        )}
+    </>
+  );
+}
+
+export function SmartTools({ host, map, locale, mode, imagery, state, dispatch, area }: Props) {
   const tr = (t: Text) => translate(locale, t);
   const [message, showMessage] = useState<{ text?: Notice; state: State }>();
   const notice = message?.state === state ? message.text : undefined;
@@ -121,11 +167,6 @@ export function SmartTools({ map, locale, mode, imagery, state, dispatch, area }
       sub.unsubscribe();
     };
   }, [map, active, mode, photo, imagery, tolerance, dispatch, state]);
-  const controls = [
-    ["select", MousePointer2, ["Selecionar", "Select", "Seleccionar"]],
-    ["paint", Brush, ["Pincel", "Brush", "Pincel"]],
-    ["erase", Eraser, ["Borracha", "Erase", "Borrador"]],
-  ] as const;
   const instruction =
     active && active !== "select"
       ? tr([
@@ -134,99 +175,99 @@ export function SmartTools({ map, locale, mode, imagery, state, dispatch, area }
           "Arrastra en el mapa. Usa Seleccionar para navegar.",
         ])
       : finished
-        ? tr(["Escolha uma ferramenta para editar a área.", "Choose a tool to edit the area.", "Elige una herramienta para editar el área."])
-      : mode === "area"
         ? tr([
-            "Arraste os vértices ou use o pincel.",
-            "Drag corners or use the brush.",
-            "Arrastra los vértices o usa el pincel.",
+            "Escolha uma ferramenta para editar a área.",
+            "Choose a tool to edit the area.",
+            "Elige una herramienta para editar el área.",
           ])
-        : photo
+        : mode === "area"
           ? tr([
-              "Toque no centro de uma área de cor semelhante.",
-              "Tap inside a patch of similar color.",
-              "Toca dentro de una zona de color similar.",
+              "Arraste os vértices ou use o pincel.",
+              "Drag corners or use the brush.",
+              "Arrastra los vértices o usa el pincel.",
             ])
-          : tr([
-              "Toque dentro de uma área cercada por vias.",
-              "Tap inside an area enclosed by roads.",
-              "Toca dentro de una zona rodeada de vías.",
-            ]);
+          : photo
+            ? tr([
+                "Toque no centro de uma área de cor semelhante.",
+                "Tap inside a patch of similar color.",
+                "Toca dentro de una zona de color similar.",
+              ])
+            : tr([
+                "Toque dentro de uma área cercada por vias.",
+                "Tap inside an area enclosed by roads.",
+                "Toca dentro de una zona rodeada de vías.",
+              ]);
   return (
-    <div className="my-2 rounded-xl border bg-muted p-2 text-xs leading-5">
-      <div className="grid grid-cols-3 gap-1">
-        {controls.map(([id, Icon, label]) => (
-          <Button
-            key={id}
-            className="flex-col rounded-lg bg-white text-xs aria-pressed:bg-primary aria-pressed:text-white disabled:opacity-40"
-            aria-pressed={active === id}
-            disabled={id !== "select" && !area}
-            onClick={() => {
-              setNotice(undefined);
-              if (finished) dispatch({ type: "edit" });
-              setTool(id);
-              if (id !== "select") sample.current = null;
-            }}
-          >
-            <Icon size={16} />
-            {tr(label)}
-          </Button>
-        ))}
-      </div>
-      {active && active !== "select" ? (
-        <label className="mt-2 block">
-          {tr(["Diâmetro", "Diameter", "Diámetro"])} · {radius * 2} px
-          <input
-            type="range"
-            min={5}
-            max={52}
-            value={radius}
-            onChange={(e) => setRadius(+e.target.value)}
-            className="block h-8 w-full accent-primary"
-          />
-        </label>
-      ) : (
-        photo && (
-          <label className="mt-2 block">
-            {tr(["Tolerância de cor", "Color tolerance", "Tolerancia de color"])} · {tolerance}
+    <>
+      <EditButtons
+        host={host}
+        locale={locale}
+        active={active}
+        canPaint={area > 0}
+        onChange={(id) => {
+          setNotice(undefined);
+          if (finished) dispatch({ type: "edit" });
+          setTool(id);
+          if (id !== "select") sample.current = null;
+        }}
+      />
+      <div className="pointer-events-none absolute left-full top-0 ml-2 w-[min(14rem,calc(100vw-12rem))] rounded-xl border bg-white/95 px-3 py-2 text-xs leading-4 shadow-md backdrop-blur [&_a]:pointer-events-auto [&_label]:pointer-events-auto">
+        {active && active !== "select" ? (
+          <label className="block font-semibold">
+            {tr(["Diâmetro", "Diameter", "Diámetro"])} · {radius * 2} px
             <input
               type="range"
               min={5}
-              max={65}
-              disabled={notice === "loading"}
-              value={tolerance}
+              max={52}
+              value={radius}
+              onChange={(e) => setRadius(+e.target.value)}
               className="block h-8 w-full accent-primary"
-              onChange={(e) => setTolerance(+e.target.value)}
-              onPointerUp={(e) => refine(+e.currentTarget.value)}
-              onKeyUp={(e) => refine(+e.currentTarget.value)}
             />
           </label>
-        )
-      )}
-      <p role="status" className="mt-1 font-medium">
-        {notice ? tr(notices[notice]) : instruction}
-      </p>
-      {mode !== "area" && (
-        <p className="text-muted-foreground">
-          {tr([
-            "Estimativa sem valor cadastral.",
-            "Estimated boundary only.",
-            "Límite aproximado sin valor catastral.",
-          ])}{" "}
-          {!photo && (
-            <a
-              href="https://www.openstreetmap.org/copyright"
-              target="_blank"
-              rel="noreferrer"
-              className="underline"
-            >
-              © OpenStreetMap
-            </a>
-          )}
+        ) : (
+          photo && (
+            <label className="block font-semibold">
+              {tr(["Tolerância de cor", "Color tolerance", "Tolerancia de color"])} · {tolerance}
+              <input
+                type="range"
+                min={5}
+                max={65}
+                disabled={notice === "loading"}
+                value={tolerance}
+                className="block h-8 w-full accent-primary"
+                onChange={(e) => setTolerance(+e.target.value)}
+                onPointerUp={(e) => refine(+e.currentTarget.value)}
+                onKeyUp={(e) => refine(+e.currentTarget.value)}
+              />
+            </label>
+          )
+        )}
+        <p role="status" className="mt-1 font-medium">
+          {notice ? tr(notices[notice]) : instruction}
         </p>
-      )}
+        {mode !== "area" && (
+          <p className="text-muted-foreground">
+            {tr([
+              "Estimativa sem valor cadastral.",
+              "Estimated boundary only.",
+              "Límite aproximado sin valor catastral.",
+            ])}{" "}
+            {!photo && (
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                © OpenStreetMap
+              </a>
+            )}
+          </p>
+        )}
+      </div>
       {container &&
-        active && active !== "select" &&
+        active &&
+        active !== "select" &&
         createPortal(
           <Stroke
             key={active}
@@ -247,7 +288,7 @@ export function SmartTools({ map, locale, mode, imagery, state, dispatch, area }
           />,
           container,
         )}
-    </div>
+    </>
   );
   function refine(value: number) {
     if (!sample.current || (!state.vertices.length && notice !== "similar")) return;

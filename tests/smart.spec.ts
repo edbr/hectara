@@ -153,14 +153,37 @@ test("finished gravel outlines can be edited with the eraser", async ({ page }) 
     await canvas.click({ position: { x, y } });
   }
   await button(page, "Finish").click();
-  await expect(button(page, "Brush")).toBeVisible();
+  const toolbar = page.getByRole("group", { name: "Map tools" });
+  for (const name of ["Select", "Brush", "Erase"]) {
+    await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await expect(toolbar.getByText("Choose a tool to edit the area.")).toBeVisible();
+  await expect(page.locator("aside").getByText("Choose a tool to edit the area.")).toHaveCount(0);
   const area = page.locator("[data-selection-summary] dd").first();
   const before = await area.innerText();
   await button(page, "Erase").click();
+  await expect(toolbar.getByRole("slider", { name: /Diameter/ })).toBeVisible();
   await page.locator("[data-brush]").click({ position: { x: 280, y: 310 } });
   await expect(area).not.toHaveText(before);
   await button(page, "Select").click();
   await expect(page.locator("[data-brush]")).toHaveCount(0);
   await button(page, "Undo").click();
   await expect(area).toHaveText(before);
+});
+
+test("edit tools stay on the map before drawing and after clearing", async ({page})=>{
+  const rail=page.getByRole("group",{name:"Map tools"});
+  const edit=(name:string)=>rail.getByRole("button",{name,exact:true});
+  await expect(edit("Select")).toBeVisible();
+  await expect(edit("Brush")).toBeDisabled();
+  await expect(edit("Erase")).toBeDisabled();
+  await edit("Select").click();
+  for(const [x,y] of [[150,240],[400,240],[400,420]])
+    await page.locator("canvas").click({position:{x,y}});
+  await expect(edit("Brush")).toBeEnabled();
+  await expect(edit("Erase")).toBeEnabled();
+  await edit("Clear").click();
+  await expect(edit("Select")).toBeVisible();
+  await expect(edit("Brush")).toBeDisabled();
+  await expect(edit("Erase")).toBeDisabled();
 });

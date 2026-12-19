@@ -1,10 +1,9 @@
-import { type Dispatch } from "react";
 import { Ruler } from "lucide-react";
 import { JobPicker } from "./job-picker";
 import { JobResult } from "./job-result";
-import { isArea,names,translate,type Tool } from "@/features/measurement/jobs";
+import { names,translate,type Tool } from "@/features/measurement/jobs";
 import { messages, type Locale } from "@/i18n/locales";
-import type { Action, State } from "@/features/measurement/model";
+import type { State } from "@/features/measurement/model";
 import type { UnitPreference } from "@/features/measurement/units";
 import { Preferences } from "./preferences";
 import { Button } from "./ui/button";
@@ -15,7 +14,7 @@ type Props = {
   area: number;
   locale: Locale;
   state: State;
-  dispatch: Dispatch<Action>;
+  action: React.ReactNode;
   total: string;
   labels: string[];
   onUnit: (unit: UnitPreference) => void;
@@ -23,7 +22,7 @@ type Props = {
   children: React.ReactNode;
 };
 
-export function MeasurementPanel({ tools, busy, tool, setTool, meters, area, locale, state, dispatch, total, labels, onUnit, storageError, children }: Props) {
+export function MeasurementPanel({ tools, busy, tool, setTool, meters, area, locale, state, action, total, labels, onUnit, storageError, children }: Props) {
   const t = messages[locale];
   const distanceMode = tool==="distance";
   const done = state.status === "completed";
@@ -50,14 +49,10 @@ export function MeasurementPanel({ tools, busy, tool, setTool, meters, area, loc
         </strong>
         <p className="text-sm">{done ? t.completed : count >= 3 ? t.closePath : count ? t.nextPoint : t.empty + " · " + t.start}</p>
       </div>}
-      <div className="mb-3 grid">
-        <Button className="bg-primary text-white hover:bg-foreground disabled:opacity-50" disabled={busy || (!done && (isArea(tool) ? !area : count < (tool==="marker" ? 1 : 2))) || !!state.beforeDrag}
-          onClick={() => {if(done && (tool==="roads" || tool==="similar"))setTool("area"); dispatch({type:done ? "edit" : "finish"});}}>{done ? t.edit : t.finish}</Button>
-      </div>
+      {action && <div className="mb-3 grid">{action}</div>}
       {storageError && <p role="alert">{t.sessionError}</p>}
       {distanceMode && <Preferences locale={locale} language={t.language} error={t.storage} onUnit={onUnit}
         units={{ label: t.units, auto: t.auto, rule: t.rule }} />}
-      <p className="my-3 text-xs text-muted-foreground">{t.disclaimer}</p>
       {distanceMode && labels.length > 0 && <ol aria-label={t.segment} className="divide-y text-sm">
         {labels.map((label, i) => (
           <li key={state.vertices[(i+1)%count].id} className="flex flex-wrap justify-between gap-1 py-3">

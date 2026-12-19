@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Polygon, FeatureCollection } from "geojson";
-import { parcelAt, featureColor, clipLine, clipped, waterDistance } from "../src/features/boundaries/vectors";
+import { parcelAt, clipLine, clipped, waterDistance } from "../src/features/boundaries/vectors";
 import { grid, transect } from "../src/features/boundaries/analysis";
-import { insideRio, tileUrl } from "../src/features/boundaries/detail";
+import { tileUrl } from "../src/features/boundaries/detail";
 
 const parcel: Polygon = {
   type: "Polygon",
@@ -62,26 +62,12 @@ describe("parcel detail", () => {
     expect(profile.points[6][1]).toBeCloseTo(1);
     expect(profile.points[12][1]).toBeCloseTo(3);
   });
-  it("selects municipal coverage and projects raster requests", () => {
-    expect(insideRio([-43.25, -22.95])).toBe(true);
-    expect(insideRio([-60, -3])).toBe(false);
+  it("projects raster requests", () => {
     expect(tileUrl("{z}/{x}/{y}", 15, 1, 2)).toBe("15/1/2");
     expect(tileUrl("{bbox-epsg-3857}", 1, 1, 0)).toMatch(/^0,0,20037508/);
   });
 });
 
-it("matches municipal class breaks inclusively and rejects unmapped classes",()=>{
-  const renderer={field:"ISMFI_corr",classBreakInfos:[
-    {classMaxValue:20,symbol:{color:[0,97,0,255]}},
-    {classMaxValue:40,symbol:{color:[122,171,0,255]}}
-  ]};
-  expect(featureColor(renderer,{ismfi_corr:20})).toBe("rgb(0,97,0)");
-  expect(featureColor(renderer,{ismfi_corr:20.01})).toBe("rgb(122,171,0)");
-  expect(()=>featureColor(renderer,{ismfi_corr:null})).toThrow();
-  expect(()=>featureColor(renderer,{ismfi_corr:41})).toThrow();
-  expect(featureColor({field1:"legenda",uniqueValueInfos:[{value:"Forest",symbol:{color:[1,2,3]}}]},
-    {legenda:"Forest "})).toBe("rgb(1,2,3)");
-});
 it("selects a single full polygon and excludes holes, edges and ambiguous parcels",()=>{
   const data:FeatureCollection={type:"FeatureCollection",features:[{type:"Feature",properties:{},geometry:parcel}]};
   expect(parcelAt(data,[.5,.5])).toEqual(parcel);

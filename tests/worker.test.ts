@@ -226,3 +226,25 @@ it("stores valid outlines per account and limits changes to their owner",async()
   expect((await alice({action:"delete",id:row.id})).status).toBe(200);
   expect(await (await alice()).json()).toEqual([]);
 });
+
+it("serves authenticated PMTiles ranges across asset chunks without a content length",async()=>{
+  const {env,asset,login}=fixture();
+  env.OWNER_EMAIL="buyer@example.org";
+  const cookie=await login();
+  function read(range:string) {
+    asset.mockResolvedValueOnce(new Response(new ReadableStream({
+      start(controller) {
+        for (const part of ["abc","def","ghi"]) controller.enqueue(new TextEncoder().encode(part));
+        controller.close();
+      }
+    })));
+    return worker.fetch(new Request(origin+"/tiles/states.pmtiles",{headers:{cookie,range}}),env);
+  }
+  const response=await read("bytes=2-6");
+  expect(response.status).toBe(206);
+  expect(response.headers.get("content-range")).toBe("bytes 2-6/*");
+  expect(response.headers.get("cache-control")).toContain("private");
+  expect(await response.text()).toBe("cdefg");
+  expect(await (await read("bytes=7-20")).text()).toBe("hi");
+  expect((await read("bytes=9-11")).status).toBe(416);
+});

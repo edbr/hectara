@@ -144,7 +144,7 @@ Show the source, date and scale alongside each example. Explain differences in c
 
 **Dados para planejamento.** A cobertura e a precisão variam conforme a região e a fonte. Confirme limites e condições do terreno com profissionais qualificados antes de tomar decisões de compra ou construção.
 
-Credit the relevant providers for each view, including IBGE, MapBiomas, INCRA/SIGEF, SICAR, municipal datasets and OpenStreetMap where used.
+Credit the relevant providers for each view, including IBGE, MapBiomas, INCRA/SIGEF, municipal datasets and OpenStreetMap where used.
 
 ## 8. Real-world projects
 

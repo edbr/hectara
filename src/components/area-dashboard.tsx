@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, BookmarkPlus, FolderOpen, PenLine, Search, Trash2, X } from "lucide-react";
 import { translate, type Text } from "@/features/measurement/jobs";
@@ -50,6 +51,11 @@ type Props = {
 };
 export function AreaDashboard({ locale, parcel, onOpen, busy }: Props) {
   const tr = (words: Text) => translate(locale, words);
+  const [nav,setNav] = useState<HTMLElement | null>(null);
+  useEffect(()=>{
+    const frame=requestAnimationFrame(()=>setNav(document.getElementById("areas-nav")));
+    return ()=>cancelAnimationFrame(frame);
+  },[]);
   const dialog = useRef<HTMLDialogElement>(null);
   const [records, setRecords] = useState<SavedArea[]>([]);
   const [pending, setPending] = useState(false);
@@ -113,22 +119,21 @@ export function AreaDashboard({ locale, parcel, onOpen, busy }: Props) {
   const field = "min-h-11 min-w-0 rounded-xl border border-[#98afa5] bg-white px-3 text-base";
   return (
     <>
-      <div className="my-2 flex gap-1">
-        <Button disabled={busy} onClick={open} className="flex-1 gap-1 rounded-xl border text-xs">
+      {nav && createPortal(
+        <Button disabled={busy} onClick={open} className="gap-1 rounded-xl border px-2 text-xs sm:px-3 sm:text-sm">
           <FolderOpen size={15} />
           {title}
-        </Button>
+        </Button>,nav)}
         {parcel && (
           <Button
             disabled={busy}
             onClick={open}
-            className="flex-1 gap-1 rounded-xl bg-primary text-xs text-white hover:bg-foreground"
+            className="my-2 w-full gap-1 rounded-xl bg-primary text-xs text-white hover:bg-foreground"
           >
             <BookmarkPlus size={15} />
             {save}
           </Button>
         )}
-      </div>
       <dialog
         ref={dialog}
         aria-label={title}

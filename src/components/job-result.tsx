@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { circleStats, outerPerimeter } from "@/features/measurement/selection";
+import { circleStats } from "@/features/measurement/selection";
 import { messages, tags, type Locale } from "@/i18n/locales";
 import { estimate, jobs, fieldLabel, fieldValue, inputs, isArea, names, translate, type Job, type Settings, type Text, type Tool } from "@/features/measurement/jobs";
 import type { Vertex } from "@/features/measurement/model";
@@ -52,12 +52,9 @@ export function JobResult({tool,locale,vertices,area,meters}:Props) {
   const polygon = isArea(tool);
   const size = polygon ? area : meters;
   const hint = polygon ? n<3 ? t.trace : t.crossed : n ? t.nextPoint : t.start;
-  const perimeter = outerPerimeter(vertices,meters);
-  if((tool==="roads" || tool==="similar") && !area)return null;
-  if (tool==="area" || tool==="roads" || tool==="similar") return <div className={card}>{!area ? hint : <>
-    <output className={headline}>{format(area,"m²")}</output>
-    {format(area/10000,"ha")} · {tr(["Perímetro externo","Outer perimeter","Perímetro exterior"])} {format(perimeter,"m")}
-  </>}</div>;
+  if (tool==="area" || tool==="roads" || tool==="similar") {
+    return !area && tool==="area" ? <div className={card}>{hint}</div> : null;
+  }
   const config = settings[tool] ?? {};
   const results = estimate(tool,size,config);
   const primary = results[0];

@@ -160,8 +160,11 @@ test("mobile tools reuse an outline, preserve job inputs and isolate circle and 
   const output = page.locator("aside output");
   await tap(100,200); await tap(230,230); await tap(180,320);
   await choose("Area");
-  await expect(output).toContainText("m²");
-  const original = await output.innerText();
+  await expect(output).toHaveCount(0);
+  const summary=page.locator("[data-selection-summary]");
+  const original=await summary.locator("dd").first().innerText();
+  await summary.getByRole("button",{name:"Finish"}).click();
+  await summary.getByRole("button",{name:"Edit"}).click();
   await choose("Fill dirt");
   await page.getByLabel("Depth (cm)").fill("8");
   await expect(output).toContainText("m³");
@@ -177,7 +180,7 @@ test("mobile tools reuse an outline, preserve job inputs and isolate circle and 
   await page.reload();
   await expect(page.getByLabel("Depth (cm)")).toHaveValue("8");
   await choose("Area");
-  await expect(output).toHaveText(original);
+  await expect(summary.locator("dd").first()).toHaveText(original);
 });
 
 for (const touch of [false,true]) test.describe(touch ? "touch closure" : "mouse closure",()=>{

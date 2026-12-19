@@ -11,7 +11,7 @@ export function sigefRequest([west,south,east,north]: number[], zoom:number) {
   const bounds = [west,south,east,north].map(n => n.toFixed(7)).join(",");
   const params = new URLSearchParams({
     service:"WFS", version:"2.0.0", request:"GetFeature", typeNames:"geonode:sigef_geo",
-    outputFormat:"application/json", propertyName:"status,geometry", srsName:"EPSG:4326",
+    outputFormat:"application/json", propertyName:"status,municipio_id,geometry", srsName:"EPSG:4326",
     count:String(limit), cql_filter:"status IN ('CERTIFICADA','REGISTRADA') AND BBOX(geometry," + bounds + ",'EPSG:4674')",
   });
   return sigefEndpoint + "?" + params;
@@ -21,7 +21,8 @@ export function sigefFeatures(data: GeoJSON.FeatureCollection) {
   if (data.type !== "FeatureCollection" || !Array.isArray(data.features)) throw new Error("Invalid WFS data");
   return data.features.filter(f => (f.geometry?.type === "Polygon" || f.geometry?.type === "MultiPolygon") &&
     ["CERTIFICADA","REGISTRADA"].includes(f.properties?.status)).map(f => ({
-      type:"Feature" as const, geometry:f.geometry, properties:{status:f.properties?.status},
+      type:"Feature" as const, geometry:f.geometry, properties:{status:f.properties?.status,
+        ...(/^\d{7}$/.test(String(f.properties?.municipio_id)) ? {municipio_id:String(f.properties?.municipio_id)} : {})},
     }));
 }
 

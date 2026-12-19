@@ -1,8 +1,8 @@
 import { distance } from "@turf/distance";
 import { booleanPointInPolygon } from "@turf/boolean-point-in-polygon";
 import type { Position, Polygon } from "geojson";
-import { canvasTile, insideRio, mapbiomas, project, raster, tileUrl } from "./detail";
-import { extent, rioRoot, vectors, waterDistance } from "./vectors";
+import { canvasTile, mapbiomas, project, raster, tileUrl } from "./detail";
+import { extent, vectors, waterDistance } from "./vectors";
 import { terrain } from "./national";
 
 const meters = (a: Position, b: Position) => distance(a, b, { units: "meters" });
@@ -74,70 +74,29 @@ export async function vegetation(parcel: Polygon, signal: AbortSignal) {
 export async function water(parcel: Polygon, signal: AbortSignal) {
   const [w, s, e, n] = extent(parcel.coordinates[0]);
   if (e - w > 0.1 || n - s > 0.1) return;
-  const local = parcel.coordinates[0].every(insideRio);
   const box = [w - 0.011, s - 0.01, e + 0.011, n + 0.01];
-  const data = await vectors("water", box, local, signal);
+  const data = await vectors("water", box, signal);
   const d = waterDistance(parcel, data);
-  return { local, meters: d <= 1000 ? Math.round(d) : null };
+  return { meters: d <= 1000 ? Math.round(d) : null };
 }
-const lidar =
-  rioRoot + "Cartografia/Modelo_Digital_de_Terreno__Lidar_2019__escala_1_10_000_/MapServer/identify";
 async function heights(points: Position[], signal: AbortSignal) {
-  if (points.every(insideRio)) {
-    const values: number[] = [];
-    const timeout = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
-    try {
-      for (let i = 0; i < points.length; i += 3) {
-        values.push(
-          ...(await Promise.all(
-            points.slice(i, i + 3).map(async ([x, y]) => {
-              const box = [x - 0.01, y - 0.01, x + 0.01, y + 0.01];
-              const response = await fetch(
-                lidar +
-                  "?geometry=" +
-                  x +
-                  "," +
-                  y +
-                  "&geometryType=esriGeometryPoint&sr=4326&layers=all&tolerance=1&mapExtent=" +
-                  box.join(",") +
-                  "&imageDisplay=800,800,96&returnGeometry=false&f=json",
-                { signal: timeout },
-              );
-              const raw = (await response.json()).results?.[0]?.attributes?.["Classify.Pixel Value"];
-              if (
-                raw == null ||
-                !String(raw).trim() ||
-                !Number.isFinite(Number(raw)) ||
-                Math.abs(Number(raw)) > 2000
-              )
-                throw Error("No LiDAR");
-              return Number(raw);
-            }),
-          )),
-        );
-      }
-      return { values, local: true };
-    } catch {
-      signal.throwIfAborted();
-    }
-  }
   const pixels = await samples(points, terrain + "{z}/{x}/{y}.png", 13, signal);
   const values = pixels.map(([r, g, b, a]) => {
     const h = r * 256 + g + b / 256 - 32768;
     if (!a || Math.abs(h) > 9000) throw Error("No DEM");
     return h;
   });
-  return { values, local: false };
+  return { values };
 }
 export async function elevation(path: Position[], parcel: Polygon | null, signal: AbortSignal) {
   const { points, length } = transect(path);
   const interior = parcel ? grid(parcel, 3) : [];
-  const { values, local } = await heights([...points, ...interior], signal);
-  if (length < (local ? 10 : 60)) return;
+  const { values } = await heights([...points, ...interior], signal);
+  if (length < 60) return;
   const profile = values.slice(0, points.length);
   const min = Math.min(...values),
     max = Math.max(...values);
   const rise = profile.slice(1).reduce((sum, h, i) => sum + Math.abs(h - profile[i]), 0);
-  const grade = length / 12 >= (local ? 5 : 30) ? Math.round((100 * rise) / length) : null;
-  return { profile, min, max, grade, local, length };
+  const grade = length / 12 >= 30 ? Math.round((100 * rise) / length) : null;
+  return { profile, min, max, grade, length };
 }

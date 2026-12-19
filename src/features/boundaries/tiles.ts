@@ -1,19 +1,17 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 export const archiveLayers = {
-  states: { min: 0, max: 6, until: 10, color: "#eaad52", credit: "IBGE 2024" },
-  municipalities: { min: 6, max: 10, until: 17, color: "#fff5ce", credit: "IBGE 2024" },
-  car: { min: 10, max: 12, until: 24, color: "#f4a1ff", credit: "SFB · SICAR 07/2026" },
+  states: { min: 0, max: 6, until: 24, color: "#eaad52", credit: "IBGE 2024" },
+  municipalities: { min: 6, max: 10, until: 24, color: "#fff5ce", credit: "IBGE 2024" },
   saopaulo: { min: 14, max: 16, until: 24, color: "#caff56", credit: "GeoSampa · SP" },
 } as const;
 export type Archive = keyof typeof archiveLayers;
-export type Overlay = Archive | "sigef" | "rio";
-export const colors = { sigef: "#56e6ff", rio: "#caff56" };
+export type Overlay = Archive | "sigef";
+export const colors = { sigef: "#56e6ff" };
 
 export function archiveURL(key: Archive, origin: string) {
   const base = process.env.NEXT_PUBLIC_TILES_BASE_URL?.trim().replace(/\/+$/, "");
-  const override = key === "car" ? process.env.NEXT_PUBLIC_CAR_PMTILES_URL :
-    key === "saopaulo" ? process.env.NEXT_PUBLIC_SAOPAULO_PMTILES_URL : undefined;
+  const override = key === "saopaulo" ? process.env.NEXT_PUBLIC_SAOPAULO_PMTILES_URL : undefined;
   return new URL(override?.trim() || (base || "/tiles") + "/" + key + ".pmtiles", origin).href;
 }
 
@@ -38,7 +36,6 @@ export function installArchive(map: MapLibreMap, key: Archive) {
         "line-color": index ? spec.color : "#173b3a",
         "line-width": index ? width : width + 2,
         "line-opacity": index ? 0.95 : 0.78,
-        ...(key === "car" ? {"line-dasharray":[3,2]} : {}),
       },
     }, before);
   }
@@ -59,18 +56,11 @@ export function installArchive(map: MapLibreMap, key: Archive) {
   };
 }
 
-export function cityCoverage(map: MapLibreMap, cities: ("rio" | "saopaulo")[]) {
+export function cityCoverage(map: MapLibreMap) {
   const source = "boundary-cities";
-  const places = {
-    rio: { name:"Rio de Janeiro", center:[-43.18,-22.91] },
-    saopaulo: { name:"São Paulo", center:[-46.63,-23.55] },
-  };
   map.addSource(source, {type:"geojson", data:{
-    type:"FeatureCollection",
-    features:cities.map(city => ({
-      type:"Feature", properties:{name:places[city].name},
-      geometry:{type:"Point", coordinates:places[city].center},
-    })),
+    type:"Feature", properties:{name:"São Paulo"},
+    geometry:{type:"Point", coordinates:[-46.63,-23.55]},
   }});
   map.addLayer({ id:source, source, type:"circle", maxzoom:14,
     paint:{"circle-radius":6, "circle-color":"#caff56", "circle-stroke-color":"#173b3a","circle-stroke-width":2},

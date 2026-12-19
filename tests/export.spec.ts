@@ -27,6 +27,7 @@ test("language follows the URL while units and session data survive navigation",
   await expect(page.locator("aside li")).toHaveCount(1);
   const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("hectara.measurement") ?? "null"));
   expect(saved).toBeTruthy();
+  await page.getByRole("button", { name: "EN",exact:true }).click();
   await page.getByRole("link", { name: "Español" }).click();
   await expect(page).toHaveURL("/es/app/");
   await expect(page.locator("html")).toHaveAttribute("lang", "es");

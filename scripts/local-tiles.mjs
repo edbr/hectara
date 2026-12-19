@@ -4,7 +4,7 @@ import { existsSync, linkSync, mkdirSync, renameSync, statSync, unlinkSync } fro
 
 const target = process.argv[2];
 if (!["public", "out", "detach"].includes(target)) throw new Error("Invalid preview target");
-for (const name of ["car", "saopaulo"]) {
+for (const name of ["saopaulo"]) {
   const file = `local-tiles/${name}.pmtiles`;
   const destination = `${target === "detach" ? "public" : target}/tiles/${name}.pmtiles`;
   if (target === "detach") {

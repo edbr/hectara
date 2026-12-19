@@ -4,72 +4,21 @@ import polygonClipping, { type Geom } from "polygon-clipping";
 import type { FeatureCollection, Polygon, Position } from "geojson";
 import { national } from "./national";
 
-export const rioRoot = "https://pgeo3.rio.rj.gov.br/arcgis/rest/services/";
-export const rioServices = {
-  water: "Meio_Ambiente/Hidrografia",
-  protected: "Meio_Ambiente/%C3%81reas_Protegidas",
-  flood: "Estudos/ISMFI_Indice_de_Suscetibilidade_do_Meio_Fisico_a_Inundacoes",
-  cover: "Meio_Ambiente/SIG_Floresta_2018",
-  use: "Cartografia/Uso_do_Solo",
-};
-export type VectorKey = keyof typeof rioServices;
-type SymbolInfo = { value?: string; classMaxValue?: number; symbol: { color: number[] } };
-type Renderer = {
-  field?: string;
-  field1?: string;
-  uniqueValueInfos?: SymbolInfo[];
-  classBreakInfos?: SymbolInfo[];
-};
-const renderers = new Map<string, Renderer>();
-
-// Use the municipal layer's own breakpoints and colors. Unknown classes trigger
-// the original server-rendered fallback instead of an invented classification.
-export function featureColor(renderer: Renderer, properties: Record<string, unknown>) {
-  const field = renderer.field1 ?? renderer.field;
-  const key = Object.keys(properties).find((k) => k.toLowerCase() === field?.toLowerCase());
-  const value = key && properties[key];
-  if (value == null || value === "") throw Error("Missing class");
-  const info =
-    renderer.uniqueValueInfos?.find((entry) => String(entry.value).trim() === String(value).trim()) ??
-    renderer.classBreakInfos?.find((entry) => Number(value) <= Number(entry.classMaxValue));
-  const rgb = info?.symbol?.color?.slice(0, 3);
-  if (rgb?.length !== 3 || rgb.some((v) => !Number.isInteger(v) || v < 0 || v > 255))
-    throw Error("Missing color");
-  return "rgb(" + rgb.join(",") + ")";
-}
-async function rendererFor(service: string, signal: AbortSignal) {
-  const existing = renderers.get(service);
-  if (existing) return existing;
-  const response = await fetch(service + "?f=json", { signal });
-  const renderer: Renderer = (await response.json()).drawingInfo?.renderer;
-  if (!response.ok || (!renderer?.classBreakInfos && !renderer?.uniqueValueInfos)) throw Error("No legend");
-  renderers.set(service, renderer);
-  return renderer;
-}
-
+export type VectorKey = "water" | "protected" | "flood";
 export function extent(points: Position[]) {
   const xs = points.map((p) => p[0]),
     ys = points.map((p) => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
-export async function vectors(key: VectorKey, box: number[], local: boolean, signal: AbortSignal) {
-  const service = rioRoot + rioServices[key] + "/MapServer/" + (key === "flood" ? 1 : 0);
-  const classified = local && (key === "flood" || key === "use" || key === "cover");
-  const url = local
-    ? service +
-      "/query?geometry=" +
-      box.join(",") +
-      "&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=true&outFields=*&f=geojson"
-    : "https://geoservicos.ibge.gov.br/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=" +
-      national[key].layer +
-      "&outputFormat=application/json&srsName=EPSG:4326&count=500&bbox=" +
-      box.join(",") +
-      ",EPSG:4326";
+export async function vectors(key: VectorKey, box: number[], signal: AbortSignal) {
+  const url =
+    "https://geoservicos.ibge.gov.br/geoserver/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=" +
+    national[key].layer +
+    "&outputFormat=application/json&srsName=EPSG:4326&count=500&bbox=" +
+    box.join(",") +
+    ",EPSG:4326";
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(12000)]);
-  const [response, renderer] = await Promise.all([
-    fetch(url, { signal: deadline }),
-    classified ? rendererFor(service, deadline) : undefined,
-  ]);
+  const response = await fetch(url, { signal: deadline });
   const result = await response.json();
   if (
     !response.ok ||
@@ -84,7 +33,6 @@ export async function vectors(key: VectorKey, box: number[], local: boolean, sig
     const kind = feature.geometry?.type;
     if (!(key === "water" ? ["LineString", "MultiLineString"] : ["Polygon", "MultiPolygon"]).includes(kind))
       throw Error("Unexpected geometry");
-    if (renderer) feature.properties = { color: featureColor(renderer, feature.properties) };
   }
   return result as FeatureCollection;
 }
@@ -140,8 +88,7 @@ export function waterDistance(parcel: Polygon, collection: FeatureCollection) {
   let budget = 150000;
   const vertices = parcel.coordinates.reduce((sum, ring) => sum + ring.length, 0);
   for (const { geometry: g } of collection.features) {
-    const lines =
-      g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+    const lines = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
     for (const line of lines) {
       budget -= vertices * line.length;
       if (budget < 0) throw Error("Drainage too complex");
@@ -165,14 +112,21 @@ export function waterDistance(parcel: Polygon, collection: FeatureCollection) {
 
 // Only accept an unambiguous complete parcel from the original GeoJSON source.
 // Rendered vector tiles can be clipped at tile seams.
-export function parcelAt(data: GeoJSON.GeoJSON, point: Position) {
+export function parcelRecordAt(data: GeoJSON.GeoJSON, point: Position) {
   if (data.type !== "FeatureCollection") return;
-  let match: Polygon | undefined;
-  for (const { geometry: g } of data.features) {
+  let match: { polygon: Polygon; code: string } | undefined;
+  for (const { geometry: g, properties } of data.features) {
     if (g?.type !== "Polygon" && g?.type !== "MultiPolygon") continue;
     if (!booleanPointInPolygon(point, g, { ignoreBoundary: true })) continue;
     if (match || (g.type === "MultiPolygon" && g.coordinates.length !== 1)) return;
-    match = g.type === "Polygon" ? g : { type: "Polygon", coordinates: g.coordinates[0] };
+    match = {
+      polygon: g.type === "Polygon" ? g : { type: "Polygon", coordinates: g.coordinates[0] },
+      code: String(properties?.municipio_id ?? ""),
+    };
   }
   return match;
+}
+
+export function parcelAt(data: GeoJSON.GeoJSON, point: Position) {
+  return parcelRecordAt(data, point)?.polygon;
 }

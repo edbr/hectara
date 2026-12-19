@@ -1,10 +1,7 @@
-import { booleanPointInPolygon } from "@turf/boolean-point-in-polygon";
-import type { Polygon, MultiPolygon, Position } from "geojson";
-import city from "./rio-city.json";
+import type { Polygon, Position } from "geojson";
 import legend from "./mapbiomas.json";
 import { slopeTile } from "./national";
 
-export const insideRio = (p: Position) => booleanPointInPolygon(p, city.features[0].geometry as MultiPolygon);
 export const citation =
   "https://brasil.mapbiomas.org/iniciativas-e-produtos/cobertura-e-uso-da-terra/cobertura-10m/cobertura/";
 export const native = new Set([3, 4, 5, 6, 7, 49, 12, 77, 11, 84, 50]);

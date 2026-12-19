@@ -6,8 +6,10 @@ import type { Map as MapLibreMap, GeoJSONSource } from "maplibre-gl";
 import { Layers, LocateFixed, Minus, Plus } from "lucide-react";
 import { slopeTile } from "@/features/boundaries/national";
 import { maskedTile } from "@/features/boundaries/detail";
+import { ParcelStats } from "./terrain-tools";
+import { RuralValue } from "./rural-value";
 import { AreaDashboard } from "./area-dashboard";
-import { areaShape } from "@/features/measurement/saved";
+import { areaShape, validRings } from "@/features/measurement/saved";
 import { extent } from "@/features/boundaries/vectors";
 import { BoundaryLayers } from "./boundary-layers";
 import { buildingSource, installFootprints, hybridLayerIds, roadLayerIds, showRoads } from "@/features/roads";
@@ -15,7 +17,7 @@ import { satellite, streetStyle } from "@/config/basemaps";
 import { clampBrazil, inBrazil, maskOutsideBrazil } from "@/config/brazil";
 import { brazilZoom, country } from "@/config/countries";
 import { distance } from "@turf/distance";
-import { SmartTools } from "./smart-tools";
+import { EditButtons, SmartTools } from "./smart-tools";
 import { DrawingTools } from "./drawing-tools";
 import { circleStats, outerPerimeter } from "@/features/measurement/selection";
 import { netArea } from "@/features/measurement/gravel";
@@ -37,6 +39,9 @@ const maxZoom = 23;
 export function MapWorkspace({ locale }: { locale: Locale }) {
   const t = messages[locale];
   const container = useRef<HTMLDivElement>(null);
+  const [valuation,setValuation]=useState<{shape:ReturnType<typeof areaShape>;code:string}>();
+  const [pickSigef,setPickSigef] = useState(false);
+  const [toolbar,setToolbar] = useState<HTMLDivElement|null>(null);
   const map = useRef<MapLibreMap | null>(null);
   const pin = useRef<import("maplibre-gl").Marker | null>(null);
   const [initialName,setInitialName] = useState("");
@@ -167,7 +172,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
   }, []);
 
   useEffect(() => {
-    active.current = restored && phase === "ready" && !walking && (!smart || cutting) ? (cutting ? draft : state) : null;
+    active.current = !pickSigef && restored && phase === "ready" && !walking && (!smart || cutting) ? (cutting ? draft : state) : null;
     edit.current = action=>{
       if (action.type==="close") {
         if (separate) return;
@@ -185,7 +190,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
           (action.type==="move" && !inBrazil(action.coordinate))) return;
       (cutting ? draw : dispatch)(action);
     };
-  }, [state,restored,phase,walking,cutting,draft,tool,dispatch,separate,preview,polygon,area,smart]);
+  }, [state,restored,phase,walking,cutting,draft,tool,dispatch,separate,preview,polygon,area,smart,pickSigef]);
 
   useEffect(() => {
     if (!restored || state.beforeDrag) return;
@@ -418,6 +423,23 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
     }, { enableHighAccuracy: true, timeout: 15000 });
   }
 
+  const showSummary = phase==="ready" && !!stats && stats.area>0;
+  const done = state.status==="completed";
+  const busy = walking || cutting || pickSigef;
+  const canFinish = polygon ? area>0 : state.vertices.length >= (tool==="marker" ? 1 : 2);
+  const action = (
+    <Button
+      className={showSummary
+        ? "pointer-events-auto shrink-0 rounded-xl bg-accent px-2 text-xs font-semibold text-primary hover:bg-white disabled:opacity-50 sm:px-4 sm:text-sm"
+        : "bg-primary text-white hover:bg-foreground disabled:opacity-50"}
+      disabled={busy || (!done && !canFinish) || !!state.beforeDrag}
+      onClick={()=>{
+        if(done && smart)setTool("area");
+        dispatch({type:done ? "edit" : "finish"});
+      }}
+    >{done ? t.edit : t.finish}</Button>
+  );
+
   return (
     <>
     <section aria-label={t.map} className="relative min-h-0 flex-1 overflow-hidden bg-muted">
@@ -438,7 +460,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
         </div>
       )}
       {phase !== "missing" && (
-        <div className="absolute left-3 top-[68px] flex flex-col rounded-lg bg-white shadow">
+        <div className="absolute right-3 top-[176px] flex max-h-[calc(100%-186px)] flex-col overflow-y-auto rounded-lg bg-white shadow sm:top-[124px] sm:max-h-[calc(100%-138px)]">
           <Button aria-label={t.zoomIn} disabled={zoom >= maxZoom} className="disabled:opacity-40" onClick={() => map.current?.zoomIn()}><Plus size={20} /></Button>
           <Button aria-label={t.zoomOut} onClick={() => map.current?.zoomOut()}><Minus size={20} /></Button>
           <Button aria-label={t.locate} disabled={location === "locating"} onClick={locate}><LocateFixed size={20} /></Button>
@@ -463,20 +485,34 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
           {roads && <span aria-hidden>{t.hybrid} · </span>}{t.roads}
         </Button>
       )}
-      {phase==="ready" && stats && stats.area>0 &&
-        <dl data-selection-summary className="pointer-events-none absolute bottom-14 left-1/2 flex w-max max-w-[94%] -translate-x-1/2 gap-5 rounded-2xl bg-[#12382fed] px-5 py-2.5 text-xs text-secondary shadow-lg backdrop-blur-sm sm:gap-10 sm:px-7 sm:py-3">
+      <div role="group" aria-label={locale==="pt-br"?"Ferramentas do mapa":locale==="en"?"Map tools":"Herramientas del mapa"}
+        className="pointer-events-none absolute left-3 top-[68px] bottom-2 z-10">
+        <div ref={setToolbar} className="pointer-events-auto flex max-h-full flex-col gap-1.5 overflow-y-auto overscroll-contain rounded-2xl shadow-lg [scrollbar-width:none] [&>*]:shrink-0" />
+        {!pickSigef && (smart ? state.status==="drawing" : polygon && area>0) && !cutting && !walking && phase==="ready" ?
+          <SmartTools host={toolbar} key={tool} map={map} locale={locale} mode={smart ? tool : "area"} imagery={imagery} state={state} dispatch={dispatch} area={area}/> :
+          <EditButtons host={toolbar} locale={locale} active={polygon && !pickSigef ? "select" : null}
+            onChange={phase==="ready" && !walking && !cutting && !pickSigef ? ()=>setTool("area") : undefined}/>}
+      </div>
+      {showSummary &&
+        <div data-selection-summary className="pointer-events-none absolute bottom-8 left-[72px] right-3 z-10 mx-auto flex w-fit max-w-[calc(100%-84px)] items-center gap-2 rounded-2xl bg-[#12382fed] px-2.5 py-2 text-xs text-secondary shadow-lg backdrop-blur-sm sm:bottom-14 sm:left-0 sm:right-0 sm:max-w-[calc(100%-180px)] sm:gap-6 sm:px-5 sm:py-3">
+          <dl className="flex min-w-0 gap-3 [overflow-wrap:anywhere] sm:gap-8">
           <div>
             <dt>{t.area}</dt>
-            <dd className="text-lg font-semibold tabular-nums text-accent sm:text-xl">
+            <dd className="text-sm font-semibold tabular-nums text-accent sm:text-xl">
               {stats.area>=10000 ? (stats.area/10000).toLocaleString(tags[locale],{maximumFractionDigits:2})+" ha" :
                 stats.area.toLocaleString(tags[locale],{maximumFractionDigits:2})+" m²"}
             </dd>
           </div>
           <div>
             <dt>{t.perimeter}</dt>
-            <dd className="text-lg font-semibold tabular-nums text-white sm:text-xl">{formatDistance(stats.perimeter,tags[locale])}</dd>
+            <dd className="text-sm font-semibold tabular-nums text-white sm:text-xl">{formatDistance(stats.perimeter,tags[locale])}</dd>
           </div>
-        </dl>}
+          </dl>
+          {action}
+        </div>}
+      {pickSigef && <Button className="absolute left-[88px] top-[68px] z-10 max-w-[62%] bg-primary px-3 text-xs text-white shadow hover:bg-foreground" onClick={()=>setPickSigef(false)}>
+        {locale==="pt-br"?"Toque na parcela SIGEF · Cancelar":locale==="en"?"Tap a SIGEF parcel · Cancel":"Toca la parcela SIGEF · Cancelar"}
+      </Button>}
       <MapHelp title={t.help} close={t.close} guide={t.guide} />
       <div className="absolute left-1/2 top-[68px] w-fit max-w-[58%] -translate-x-1/2 text-center text-xs">
         {!satellite && <p id="satellite-note" className="mt-1 rounded bg-white/95 px-2 py-1">{t.noSatellite}</p>}
@@ -493,8 +529,8 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
         </div>
       )}
     </section>
-    <MeasurementPanel busy={walking || cutting} tools={
-      <DrawingTools disableWalk={separate || smart} locale={locale} ready={phase==="ready"} state={cutting ? draft : state}
+    <MeasurementPanel busy={busy} action={showSummary ? null : action} tools={
+      <DrawingTools host={pickSigef ? null : toolbar} disableWalk={separate || smart} locale={locale} ready={phase==="ready"} state={cutting ? draft : state}
         dispatch={cutting ? draw : dispatch} cutting={cutting} canCut={area>0} toggleCut={toggleCut}
         valid={preview>0} apply={() => { dispatch({type:"cut",ring:draft.vertices}); toggleCut(); }}
         clear={() => (cutting ? draw : dispatch)({type:"clear"})}
@@ -505,18 +541,33 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
       if(value==="similar" && !imagery && satellite && phase==="ready")changeStyle.current(true);
       if((value==="roads" || value==="similar") && path.status==="completed")changePath({type:"edit"});
       setTool(value);
-    }} meters={result.totalMeters} area={preview || area} locale={locale} state={state} dispatch={dispatch} labels={labels}
+    }} meters={result.totalMeters} area={preview || area} locale={locale} state={state} labels={labels}
       total={formatDistance(result.totalMeters, tags[locale], unit)} onUnit={setUnit} storageError={storageError}
     >
-      {(smart ? state.status==="drawing" : polygon && area>0) && !cutting && !walking && phase==="ready" &&
-        <SmartTools key={tool} map={map} locale={locale} mode={smart ? tool : "area"} imagery={imagery} state={state} dispatch={dispatch} area={area}/>}
-      <AreaDashboard locale={locale} parcel={selection.parcel} busy={walking || cutting || phase!=="ready"} onOpen={record=>{
+      {valuation && polygon && !cutting && !walking && valuation.shape.vertices===state.vertices && valuation.shape.holes===state.holes &&
+        <RuralValue key={valuation.code} locale={locale} code={valuation.code} area={area}/>}
+      {selection.path.length >= 2 && <ParcelStats selection={selection} locale={locale} />}
+      <AreaDashboard locale={locale} parcel={selection.parcel} busy={pickSigef || walking || cutting || phase!=="ready"} onOpen={record=>{
         changePath({type:"restore",state:{...initial,...areaShape(record.rings)}});
         setTool("area");
         const [w,s,e,n]=extent(record.rings[0]);
         map.current?.fitBounds([[w,s],[e,n]],{padding:65,maxZoom:21});
       }}/>
-      <BoundaryLayers selection={selection} map={map} ready={phase === "ready"} zoom={zoom} locale={locale} />
+      <BoundaryLayers host={toolbar} picking={pickSigef} setPicking={setPickSigef} blocked={walking || cutting}
+        onParcel={(parcel,code)=>{
+          const rings=parcel.coordinates.map(r=>r.slice(0,-1).map(([x,y])=>[x,y])
+            .filter(([x,y],i,a)=>!i || x!==a[i-1][0] || y!==a[i-1][1]));
+          if(!validRings(rings))return false;
+          const shape=areaShape(rings);
+          if(!netArea(shape.vertices,shape.holes))return false;
+          setValuation({shape,code});
+          changePath({type:"outline",shape});
+          if(!polygon || smart)setTool("area");
+          setPickSigef(false);
+          const [w,s,e,n]=extent(rings[0]);
+          map.current?.fitBounds([[w,s],[e,n]],{padding:70,maxZoom:21,duration:600});
+          return true;
+        }} selection={selection} map={map} ready={phase === "ready"} zoom={zoom} locale={locale} />
     </MeasurementPanel>
     </>
   );
