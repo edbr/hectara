@@ -1,3 +1,4 @@
+import {savedAreas} from "./areas";
 import {billing,checkout,provision,webhook} from "./billing";
 import {digest,localSession,accountId,allowed,authenticate,clearCookie,emailLink,isOwner,session,type Env} from "./auth";
 import {isCycle} from "./src/config/plans";
@@ -16,7 +17,7 @@ const worker = {
     const local=["localhost","127.0.0.1"].includes(url.hostname);
     if(local) env={...env,APP_ORIGIN:url.origin};
     if(path==="/api/stripe/webhook" && request.method==="POST") return webhook(env,request);
-    const api=path.match(/^\/api\/billing\/(pt-br|en|es)\/(local-owner|login|verify|logout|complete|status|weekly|monthly|annual|portal)\/?$/);
+    const api=path.match(/^\/api\/billing\/(pt-br|en|es)\/(areas|local-owner|login|verify|logout|complete|status|weekly|monthly|annual|portal)\/?$/);
     if (path.startsWith("/api/billing/") && !api) return new Response(null,{status:404});
     if (!app && !tile && !api) return env.ASSETS.fetch(request);
 
@@ -28,7 +29,8 @@ const worker = {
       if(!localOwner) return new Response(null,{status:404,headers});
       if(request.method==="GET") return new Response(null,{status:204,headers});
     }
-    const post=api && !["status","complete"].includes(action);
+    const areas=action==="areas";
+    const post=api && !(areas && request.method==="GET") && !["status","complete"].includes(action);
     const redirect=(target:string)=>{
       headers.set("Location",new URL(target,url).href);
       return new Response(null,{status:post?303:302,headers});
@@ -57,7 +59,7 @@ const worker = {
         headers.set("Set-Cookie",await localSession(env.DB,development));
         return redirect(base+"app/");
       }
-      if(!env.DB || (!env.STRIPE_SECRET_KEY && !(development && (app || tile || action==="status")))){
+      if(!env.DB || (!env.STRIPE_SECRET_KEY && !(development && (app || tile || areas || action==="status")))){
         if(app && !request.headers.get("cookie")?.includes("__Host-hectara=")) return redirect(base+"sign-in/");
         throw new Error("Missing runtime configuration");
       }
@@ -77,14 +79,18 @@ const worker = {
         const success=await provision(env,url.searchParams.get("session_id")??"");
         return redirect(base+"sign-in/?state="+(success?"sent":"pending"));
       }
-      const current=await session(request,env.DB,false,app || tile || action==="status"?development:undefined);
+      const current=await session(request,env.DB,false,app || tile || areas || action==="status"?development:undefined);
       if(!current && !isCycle(action)){
-        if(tile || action==="status") return new Response(null,{status:401,headers});
+        if(tile || areas || action==="status") return new Response(null,{status:401,headers});
         return redirect(base+"sign-in/");
       }
       // The authenticated session determines ownership. Recheck on every request
       // so changing the secret also revokes access for existing sessions.
       const owner=current && ("development" in current || await isOwner(env,current.account));
+      if(areas && current){
+        if(!owner && !(await billing(env,current.account,locale,"status")).paid)return new Response(null,{headers,status:403});
+        return await savedAreas(request,env.DB,current.account,headers);
+      }
       if(owner && current){
         if(action==="status"){
           const purchase=await env.DB.prepare("SELECT 1 FROM purchases WHERE account=?").bind(current.account).first();
@@ -117,7 +123,7 @@ const worker = {
       return response;
     } catch {
       if(action==="complete") return redirect(base+"sign-in/?state=pending");
-      if(action==="login") return fail();
+      if(areas || action==="login") return fail();
       if(post || app) return redirect(base+"plans/?billing=error");
       return fail();
     }

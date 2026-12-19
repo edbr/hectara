@@ -26,11 +26,21 @@ const copy = {
   },
 };
 
-export function EstimatePreview({locale,plansLabel}:{locale:Locale;plansLabel:string}) {
+export function EstimatePreview({locale,plansLabel,example}:{locale:Locale;plansLabel:string;example?:{job:Job;area:string;length:string;depth?:string}}) {
   const t=copy[locale];
   const [job,select]=useState<Job>("gravel");
   const [sizes,setSizes]=useState({area:"100",length:"40"});
   const [options,setOptions]=useState<Partial<Record<Job,Settings>>>({});
+  const [last,setLast]=useState<typeof example>();
+  const [unitPrice,setPrice]=useState("180");
+  if(example && last!==example){
+    setLast(example);
+    select(example.job);
+    setSizes({area:example.area,length:example.length});
+    if(example.depth)setOptions({...options,gravel:{...options.gravel,depth:example.depth}});
+  }
+  const bulk=["gravel","sand","fill","mulch"].includes(job);
+  const price=Number(unitPrice.replace(",","."));
   const size=isArea(job)?"area":"length";
   const values=options[job]??{};
   const raw=sizes[size].trim().replace(",",".");
@@ -39,6 +49,7 @@ export function EstimatePreview({locale,plansLabel}:{locale:Locale;plansLabel:st
   return <section aria-labelledby="estimate-title" className="bg-[#163c34] text-white">
     <div className="mx-auto grid max-w-7xl gap-9 px-5 py-14 sm:px-8 lg:grid-cols-2 lg:items-center lg:gap-16 lg:px-12 lg:py-20">
       <div>
+        <p className="eyebrow">02 / {t.example}</p>
         <h2 id="estimate-title" className="text-3xl font-semibold tracking-tight md:text-4xl">{t.title}</h2>
         <p className="mt-4 max-w-lg leading-7 text-secondary">{t.body}</p>
         <div role="group" aria-label={t.example} className="mt-7 flex flex-wrap gap-2">
@@ -48,7 +59,7 @@ export function EstimatePreview({locale,plansLabel}:{locale:Locale;plansLabel:st
           </button>)}
         </div>
       </div>
-      <div className="rounded-3xl bg-[#f8faf5] p-5 text-foreground sm:p-8">
+      <div key={job} className="calcPanel rounded-3xl bg-[#f8faf5] p-5 text-foreground sm:p-8">
         <h3 className="flex items-center gap-2 text-xl font-semibold"><Calculator size={22}/>{translate(locale,names[job])}</h3>
         <p className="mt-2 text-sm text-muted-foreground">{t.hint}</p>
         <div className="my-5 grid grid-cols-2 gap-3 text-sm font-medium">
@@ -58,6 +69,7 @@ export function EstimatePreview({locale,plansLabel}:{locale:Locale;plansLabel:st
             <input className={input} inputMode="decimal" value={fieldValue(job,key,values)}
               onChange={e=>setOptions({...options,[job]:{...values,[key]:e.target.value}})}/>
           </label>)}
+          {bulk && <label>{translate(locale,["Preço (R$/m³)","Price (R$/m³)","Precio (R$/m³)"])}<input className={input} inputMode="decimal" value={unitPrice} onChange={e=>setPrice(e.target.value)}/></label>}
         </div>
         <div aria-live="polite" className="flex flex-wrap gap-x-7 gap-y-3 border-t border-primary/25 pt-4">
           {results.length?results.map(([label,value,unit])=><div key={label[1]}>
@@ -67,6 +79,11 @@ export function EstimatePreview({locale,plansLabel}:{locale:Locale;plansLabel:st
               : (value>0 && value<0.001?"< "+(0.001).toLocaleString(tags[locale]):value.toLocaleString(tags[locale],{maximumFractionDigits:3}))+(unit?" "+unit:"")}</output>
           </div>):<p>{t.invalid}</p>}
         </div>
+        {bulk && <div className="mt-5 border-t border-primary/20 pt-4" aria-live="polite">
+          <p className="text-sm">{translate(locale,["Custo estimado do material","Estimated material cost","Costo estimado del material"])}</p>
+          <output className="block break-words text-3xl font-semibold tracking-tight">{results.length && Number.isFinite(price) && price>0?(results[0][1]*price).toLocaleString(tags[locale],{style:"currency",currency:"BRL"}):"—"}</output>
+          <p className="mt-1 text-xs text-muted-foreground">{translate(locale,["Exemplo sem frete ou mão de obra. Use o preço do fornecedor.","Example excludes delivery and labor. Enter a supplier price.","Ejemplo sin flete ni mano de obra. Usa el precio del proveedor."])}</p>
+        </div>}
         <a href={`/${locale}/plans/`} className="mt-6 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary font-semibold text-white hover:bg-foreground">{plansLabel}<ArrowRight size={18}/></a>
       </div>
     </div>

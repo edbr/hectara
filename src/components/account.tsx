@@ -17,9 +17,11 @@ export function Account({locale,compact=false}:{locale:Locale;compact?:boolean})
   useEffect(()=>{
     if(!compact) fetch("/api/billing/"+locale+"/status",{cache:"no-store"}).then(r=>setSigned(r.ok)).catch(()=>{});
   },[compact,locale]);
-  return signed?<form method="post" action={`/api/billing/${locale}/logout`}>
+  return signed?<>
+    {!compact && <a href={`/${locale}/app/#areas`}>{locale==="en"?"My areas":locale==="es"?"Mis áreas":"Minhas áreas"}</a>}
+    <form method="post" action={`/api/billing/${locale}/logout`}>
     <button aria-label={t.logout} className={button}><LogOut size={16}/><span className="hidden sm:inline">{t.logout}</span></button>
-  </form>:<a className={button} href={`/${locale}/sign-in/`}><LogIn size={16}/>{t.login}</a>;
+  </form></>:<a className={button} href={`/${locale}/sign-in/`}><LogIn size={16}/>{t.login}</a>;
 }
 
 export function AccountScreen({locale}:{locale:Locale;mode:"sign-in"|"sign-up"}){

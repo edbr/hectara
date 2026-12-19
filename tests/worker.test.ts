@@ -197,3 +197,32 @@ it("isolates the opt-in loopback owner shortcut from production and billing",asy
   expect((await local("/api/billing/en/status","GET",cookie)).status).toBe(401);
   expect(api).not.toHaveBeenCalled();
 });
+
+it("stores valid outlines per account and limits changes to their owner",async()=>{
+  const {env,sql,request}=fixture();
+  sql.exec(readFileSync("migrations/0002_saved_areas.sql","utf8"));
+  const path="/api/billing/en/areas";
+  expect((await request(path)).status).toBe(401);
+  env.LOCAL_OWNER_LOGIN="1";
+  const base="http://localhost:3001";
+  async function access(email:string){
+    env.OWNER_EMAIL=email;
+    const r=await worker.fetch(new Request(base+"/api/billing/en/local-owner",{method:"POST",headers:{Origin:base}}),env);
+    const cookie=r.headers.get("Set-Cookie")!.split(";")[0];
+    return (body?:object)=>worker.fetch(new Request(base+path,{method:body?"POST":"GET",
+      headers:{Origin:base,Cookie:cookie,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined}),env);
+  }
+  const alice=await access("alice@example.org");
+  const rings=[[[-47,-16],[-47.001,-16],[-47,-16.001]]];
+  expect((await alice({action:"create",name:"A",rings:[]})).status).toBe(400);
+  const row=await (await alice({action:"create",name:"A",rings})).json() as {id:string};
+  expect(await (await alice()).json()).toMatchObject([{name:"A",rings}]);
+  const bob=await access("bob@example.org");
+  expect(await (await bob()).json()).toEqual([]);
+  expect((await bob({action:"rename",id:row.id,name:"B"})).status).toBe(404);
+  expect((await bob({action:"delete",id:row.id})).status).toBe(404);
+  env.OWNER_EMAIL="alice@example.org";
+  expect((await alice({action:"rename",id:row.id,name:"B"})).status).toBe(200);
+  expect((await alice({action:"delete",id:row.id})).status).toBe(200);
+  expect(await (await alice()).json()).toEqual([]);
+});

@@ -6,6 +6,9 @@ import type { Map as MapLibreMap, GeoJSONSource } from "maplibre-gl";
 import { Layers, LocateFixed, Minus, Plus } from "lucide-react";
 import { slopeTile } from "@/features/boundaries/national";
 import { maskedTile } from "@/features/boundaries/detail";
+import { AreaDashboard } from "./area-dashboard";
+import { areaShape } from "@/features/measurement/saved";
+import { extent } from "@/features/boundaries/vectors";
 import { BoundaryLayers } from "./boundary-layers";
 import { buildingSource, installFootprints, hybridLayerIds, roadLayerIds, showRoads } from "@/features/roads";
 import { satellite, streetStyle } from "@/config/basemaps";
@@ -507,6 +510,12 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
     >
       {(smart || (tool==="area" && area>0)) && !cutting && !walking && phase==="ready" && state.status==="drawing" &&
         <SmartTools key={tool} map={map} locale={locale} mode={tool} imagery={imagery} state={state} dispatch={dispatch} area={area}/>}
+      <AreaDashboard locale={locale} parcel={selection.parcel} busy={walking || cutting || phase!=="ready"} onOpen={record=>{
+        changePath({type:"restore",state:{...initial,...areaShape(record.rings)}});
+        setTool("area");
+        const [w,s,e,n]=extent(record.rings[0]);
+        map.current?.fitBounds([[w,s],[e,n]],{padding:65,maxZoom:21});
+      }}/>
       <BoundaryLayers selection={selection} map={map} ready={phase === "ready"} zoom={zoom} locale={locale} />
     </MeasurementPanel>
     </>
