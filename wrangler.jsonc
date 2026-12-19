@@ -3,6 +3,12 @@
   "compatibility_date": "2026-12-17",
   "main": "./worker.ts",
   "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [{
+    "binding":"DB",
+    "database_name":"hectara-accounts",
+    "database_id":"b6351dbf-b352-45e2-8e4a-2e2d02c17ff2"
+  }],
+  "vars":{"APP_ORIGIN":"https://hectara.edbelluti.com","EMAIL_FROM":"Hectara <login@hectara.edbelluti.com>"},
   "assets": {
     "binding": "ASSETS",
     "run_worker_first": true,

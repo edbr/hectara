@@ -1,4 +1,3 @@
-import { AccountProvider } from "@/components/account";
 import "../globals.css";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
@@ -13,7 +12,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   return (
     <html lang={tags[locale]}>
       <body className={`${GeistSans.variable} ${GeistMono.variable}`}>
-        <AccountProvider locale={locale}>{children}</AccountProvider>
+        {children}
       </body>
     </html>
   );

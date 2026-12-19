@@ -10,21 +10,16 @@ The home page and localized pages share the same marketing and address search fl
 
 1. Set `STRIPE_SECRET_KEY` as a Cloudflare Worker runtime secret. Use a Stripe sandbox secret for testing and a live secret for production. Never put it in a public build variable.
 2. Configure the [Stripe customer portal](https://dashboard.stripe.com/settings/billing/portal) in each environment. Enable payment method updates and subscription cancellation at period end. Leave product switching disabled because plans are created inline.
-3. Configure Clerk below, build and run the Worker. Try a fresh user, select a plan, sign in and confirm checkout. Cancel checkout once to verify the map remains locked. Complete a [Stripe test payment](https://docs.stripe.com/testing) and verify that the map opens, then test billing management from the plans section and immediate cancellation in the sandbox.
+3. Register `https://hectara.edbelluti.com/api/stripe/webhook` for `checkout.session.completed` in [Stripe Workbench](https://dashboard.stripe.com/webhooks). Store the endpoint signing secret as `STRIPE_WEBHOOK_SECRET`. Each environment needs its own endpoint. The Stripe key must allow Checkout Sessions read/write, Subscriptions and Invoices read, and Customer Portal session creation.
+4. Verify the sending domain in [Resend](https://resend.com/domains), set `EMAIL_FROM` and `APP_ORIGIN` in wrangler.jsonc, and store a sending key as `RESEND_API_KEY`. Disable email link tracking so the link fragment stays private. Use HTTPS and a canonical origin without a trailing slash.
+5. Apply the D1 schema with `npx wrangler d1 migrations apply DB --remote` on first setup. Use `--local` for the preview. The Hectara database already has migration 0001.
+6. Test in Stripe sandbox before switching credentials. See [the launch review](docs/stripe-launch.md).
 
-The Worker stores the Stripe customer ID in Clerk private metadata separately for test and live modes. On access it queries Stripe for an active subscription matching the account and plan with a paid, positive latest invoice and an unexpired billing period. No webhook or Stripe browser key is needed. It checks on map entry and every five minutes while open. Tile requests can reuse positive checks for up to 30 seconds within the paid period. Refunds alone do not cancel a subscription. Cancel the subscription in Stripe to revoke access. Browser storage and checkout return URLs grant no access.
+## Passwordless access
 
-## Clerk accounts
+Customers select a plan, pay on Stripe, then confirm a one-time link sent to the checkout email. The signed webhook and checkout return both retrieve the current Stripe session. D1 stores the purchase once and associates it with a hash of the normalized email, origin and Stripe mode. The browser receives no session from the payment redirect. Returning customers can request another link from the localized sign-in page. Login links expire in 15 minutes. Confirming consumes the link and creates a 30-day HttpOnly session. Logout revokes that session.
 
-The homepage, address search and plan selector are public. The map requires a Clerk session. Guests go to the localized sign-in page (for example, `/pt-br/sign-in/`) and can register there. The selected destination stays in the same tab during sign-in. A paid subscription is also required.
-
-Use the same Clerk instance for these Cloudflare settings.
-
-- Set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` both in build variables and in Worker runtime variables. Rebuild when it changes.
-- Add `CLERK_SECRET_KEY` as an encrypted Worker runtime secret. Keep it out of browser code and source control.
-- Use production Clerk keys and configure your production domain for live deployments.
-
-Deploy with `wrangler.jsonc`. The Worker checks Clerk and Stripe before serving map pages and files under `/tiles/`. External map services have their own access controls. Drawings remain in the browser tab. Browser tests simulate Clerk sessions and billing and require a build with a publishable key.
+On map entry and every five minutes while open, the Worker checks the subscription and latest invoice with Stripe. Hectara-hosted tiles may reuse a positive decision for 30 seconds within the paid period. External services have independent access controls. Drawings remain in the browser tab. A refund alone does not cancel a subscription.
 
 ## Local setup
 
@@ -35,7 +30,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:3000/. The URL selects the language. The localized app pages save language and distance preferences in localStorage (hectara.locale and hectara.unit). The Next.js development server previews public pages only. For local checkout and map access put the Clerk publishable key in `.env.local` for the build and all three runtime variables in ignored `.dev.vars` for Wrangler. Use sandbox credentials.
+Open http://localhost:3000/. The URL selects the language. The localized app pages save language and distance preferences in localStorage (hectara.locale and hectara.unit). The Next.js development server previews public pages only. For local checkout and map access put the three secrets above in ignored `.dev.vars` for Wrangler. Use sandbox credentials.
 
 Stop the development server before running the Worker preview on the same port.
 
@@ -135,7 +130,7 @@ Inspect the existing repository before making changes. Preserve existing convent
 - npm and a committed lockfile
 - Cloudflare Pages, static export (`out/`)
 
-Clerk React handles the browser session. The Cloudflare Worker verifies it before serving protected static assets.
+A secure cookie identifies the D1 session. The Cloudflare Worker verifies it before serving protected static assets.
 
 ## Milestone 1 — Initialize the project
 
@@ -303,7 +298,8 @@ Run lint, typecheck, unit tests, browser tests and production build. Test the ex
 ## Cloudflare Workers configuration
 - Connect Git repository after approval.
 - Build command: `npm run build`.
-- Deploy with `npx wrangler deploy` using the `out` directory and Worker in `wrangler.jsonc`. Configure Clerk as described above.
+- If the three required keys are configured in Cloudflare Builds, use `npm run deploy` as the production deploy command. It forwards only `RESEND_API_KEY`, `STRIPE_WEBHOOK_SECRET` and `STRIPE_SECRET_KEY` as encrypted Worker bindings. Store these keys as build secrets. This command replaces the corresponding runtime values on each deploy.
+- If you manage runtime secrets directly in Worker settings, use `npx wrangler deploy` and keep only public variables in the build.
 - Node version: supported LTS compatible with pinned Next.js version.
 - Configure public map provider variables at build time.
 - Enable preview deployments; verify HTTPS and direct route loading.

@@ -1,4 +1,15 @@
-# Hectara Stripe launch review
+# Passwordless launch checklist
+
+The account service now uses D1 and Resend. Use the [current setup guide](../README.md#stripe-setup). The older planning notes below describe the previous implementation.
+
+- Verify that a signed-out plan selection goes directly to Stripe and the map stays locked after a canceled payment.
+- Test each cycle with a sandbox card. Close one tab before the redirect to test webhook-only delivery. Check that replaying the event sends no duplicate email.
+- Confirm the link works once, then test sign-out, requesting another link, subscription cancellation and account isolation.
+- Before switching over, reconcile any prior paid accounts. Legacy subscriptions linked to Clerk lack the new purchase records and will need a verified migration. Keep historical customer mappings until reconciled.
+- Review duplicate purchases across signed-out browsers, refund and dispute handling, and tax settings before live use.
+
+## Historical integration review
+
 
 Stripe’s implementation planner returned the hosted web subscription blueprint for the Hectara sandbox. Keep one self-service product with identical access at R$ 29,90 weekly, R$ 69,90 monthly or R$ 599,90 annually. Require payment before access. Keep the address search and plan comparison public.
 

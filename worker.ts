@@ -1,12 +1,6 @@
-import { billing } from "./billing";
-import { createClerkClient } from "@clerk/backend";
-
-interface Env {
-  ASSETS: {fetch(request:Request):Promise<Response>};
-  STRIPE_SECRET_KEY?:string;
-  CLERK_SECRET_KEY?:string;
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY?:string;
-}
+import {billing,checkout,provision,webhook} from "./billing";
+import {accountId,allowed,authenticate,clearCookie,emailLink,session,type Env} from "./auth";
+import {isCycle} from "./src/config/plans";
 
 const worker = {
   async fetch(request:Request, env:Env):Promise<Response> {
@@ -19,57 +13,89 @@ const worker = {
     } catch { return new Response(null,{status:400}); }
     const app = path.match(/^\/(pt-br|en|es)\/app(?:\/|\.|$)/);
     const tile = path.startsWith("/tiles/");
-    const api=path.match(/^\/api\/billing\/(pt-br|en|es)\/(status|weekly|monthly|annual|portal)\/?$/);
+    const local=["localhost","127.0.0.1"].includes(url.hostname);
+    if(local) env={...env,APP_ORIGIN:url.origin};
+    if(path==="/api/stripe/webhook" && request.method==="POST") return webhook(env,request);
+    const api=path.match(/^\/api\/billing\/(pt-br|en|es)\/(login|verify|logout|complete|status|weekly|monthly|annual|portal)\/?$/);
     if (path.startsWith("/api/billing/") && !api) return new Response(null,{status:404});
     if (!app && !tile && !api) return env.ASSETS.fetch(request);
 
     const headers = new Headers({"Cache-Control":"private, no-store"});
     const locale=api?.[1] ?? app?.[1] ?? "pt-br";
     const action=api?.[2] ?? (tile?"tile":"map");
-    const post=api && action!=="status";
+    const post=api && !["status","complete"].includes(action);
     const redirect=(target:string)=>{
       headers.set("Location",new URL(target,url).href);
       return new Response(null,{status:post?303:302,headers});
     };
     if (api && request.method!==(post?"POST":"GET")) return new Response(null,{status:405,headers});
     if (post && request.headers.get("Origin")!==url.origin) return new Response(null,{status:403,headers});
-    if (!env.CLERK_SECRET_KEY || !env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
-      return new Response("Map authentication is not configured.",{status:503,headers});
-    }
-    const clerk = createClerkClient({
-      secretKey:env.CLERK_SECRET_KEY,
-      publishableKey:env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
-    });
+    const base="/"+locale+"/";
+    const ip=request.headers.get("CF-Connecting-IP")??"local";
+    const fail=()=>new Response(null,{status:503,headers});
     try {
-      const auth = await clerk.authenticateRequest(request,{authorizedParties:[url.origin]});
-      auth.headers.forEach((value,name)=>headers.append(name,value));
-      if (auth.status==="handshake" && headers.has("location") && !tile && !api) {
-        return new Response(null,{status:307,headers});
+      if(action==="logout"){
+        await session(request,env.DB,true);
+        headers.set("Set-Cookie",clearCookie);
+        return redirect(base);
       }
-      const user=auth.isAuthenticated && auth.toAuth()?.userId;
-      if (!user) {
-        if (tile || action==="status") return new Response(null,{status:401,headers});
-        return redirect("/"+locale+"/sign-in/"+(post && action!=="portal"?"?plan="+action:""));
+      if(action==="verify"){
+        const token=String((await request.formData()).get("token"));
+        const cookie=await authenticate(env.DB,token);
+        if(!cookie) return redirect(base+"sign-in/?state=expired");
+        headers.set("Set-Cookie",cookie);
+        return redirect(base+"app/");
       }
-      if (!env.STRIPE_SECRET_KEY) throw new Error("Billing unavailable");
-      const result=await billing(clerk,user,env.STRIPE_SECRET_KEY,url.origin,locale,action);
-      if (action==="status") return Response.json({paid:result.paid},{headers});
-      if (result.url) return redirect(result.url);
-      if (post && result.paid) return redirect("/"+locale+"/app/");
-      if (!result.paid) {
-        if (tile) return new Response(null,{status:403,headers});
-        return redirect("/"+locale+"/?billing=required#plans");
+      if(!env.DB || !env.STRIPE_SECRET_KEY){
+        if(app && !request.headers.get("cookie")?.includes("__Host-hectara=")) return redirect(base+"sign-in/");
+        throw new Error("Missing runtime configuration");
       }
-      const asset = await env.ASSETS.fetch(request);
-      const response = new Response(asset.body,asset);
+      if(action==="login"){
+        if(!env.RESEND_API_KEY || !env.EMAIL_FROM) return fail();
+        const email=String((await request.formData()).get("email")).trim().toLowerCase();
+        if(email.length>254 || !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email)) return new Response(null,{status:400});
+        const account=await accountId(env,email);
+        if(await allowed(env.DB,"email:"+ip,15) && await allowed(env.DB,account,3) &&
+            await env.DB.prepare("SELECT 1 FROM purchases WHERE account=?").bind(account).first()){
+          await emailLink(env,email,locale);
+        }
+        return new Response(null,{status:202,headers});
+      }
+      if(action==="complete"){
+        headers.set("Referrer-Policy","no-referrer");
+        const success=await provision(env,url.searchParams.get("session_id")??"");
+        return redirect(base+"sign-in/?state="+(success?"sent":"pending"));
+      }
+      const current=await session(request,env.DB);
+      if(!current && !isCycle(action)){
+        if(tile || action==="status") return new Response(null,{status:401,headers});
+        return redirect(base+"sign-in/");
+      }
+      const result=current?await billing(env,current.account,locale,action):{paid:false};
+      if(action==="status") return Response.json({paid:result.paid,account:current?.account},{headers});
+      if(result.url) return redirect(result.url);
+      if(post && result.paid) return redirect(base+"app/");
+      if(isCycle(action)){
+        if(!env.RESEND_API_KEY || !env.EMAIL_FROM || !env.STRIPE_WEBHOOK_SECRET || url.origin!==env.APP_ORIGIN)
+          throw new Error("Checkout unavailable");
+        if(!await allowed(env.DB,"checkout:"+ip,30)) return new Response(null,{status:429});
+        const attempt=String((await request.formData()).get("attempt"));
+        return redirect(await checkout(env,locale,action,/^[a-f0-9-]{36}$/.test(attempt)?attempt:crypto.randomUUID()));
+      }
+      if(!result.paid){
+        if(tile) return new Response(null,{status:403,headers});
+        return redirect(base+"?billing=required#plans");
+      }
+      const asset=await env.ASSETS.fetch(request);
+      const response=new Response(asset.body,asset);
       response.headers.set("Cache-Control","private, no-store");
-      auth.headers.forEach((value,name)=>response.headers.append(name,value));
       return response;
     } catch {
-      if (post || app) return redirect("/"+locale+"/?billing=error#plans");
-      return new Response("Unable to verify access.",{status:503,headers});
+      if(action==="complete") return redirect(base+"sign-in/?state=pending");
+      if(action==="login") return fail();
+      if(post || app) return redirect(base+"?billing=error#plans");
+      return fail();
     }
   },
 };
-
 export default worker;

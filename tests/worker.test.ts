@@ -1,121 +1,128 @@
 import {afterEach,expect,it,vi} from "vitest";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import Stripe from "stripe";
 import worker from "../worker";
+import type {DB,Env} from "../auth";
 
-const verify = vi.hoisted(()=>vi.fn());
-const getUser=vi.hoisted(()=>vi.fn());
-const update=vi.hoisted(()=>vi.fn());
-vi.mock("@clerk/backend",()=>({createClerkClient:()=>({authenticateRequest:verify,users:{getUser,updateUserMetadata:update}})}));
-afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks()});
-function signedIn(user="user_test"){
-  verify.mockResolvedValue({headers:new Headers(),isAuthenticated:true,toAuth:()=>({userId:user})});
-  getUser.mockResolvedValue({privateMetadata:{hectaraStripe_test:"cus_test"}});
-}
-function stripe(...responses:unknown[]){
-  const api=vi.fn<(url:string,init:RequestInit)=>Promise<Response>>(async ()=>Response.json(responses.shift()));
+afterEach(()=>vi.unstubAllGlobals());
+const origin="https://example.org";
+const sub={id:"sub_test",customer:"cus_test",metadata:{app:"hectara-v2",cycle:"weekly"},status:"active",
+  current_period_end:Date.now()/1000+3600,latest_invoice:{paid:true,amount_paid:2990},
+  items:{data:[{price:{currency:"brl",unit_amount:2990,recurring:{interval:"week",interval_count:1}}}]}};
+const receipt={id:"cs_test_paid",customer:"cus_test",customer_details:{email:"buyer@example.org"},mode:"subscription",
+  status:"complete",payment_status:"paid",subscription:sub,metadata:{...sub.metadata,locale:"en"}};
+const finish="/api/billing/en/complete?session_id=cs_test_paid";
+
+function fixture(){
+  const sql=new DatabaseSync(":memory:");
+  sql.exec(readFileSync("migrations/0001_accounts.sql","utf8"));
+  const DB:DB={prepare(query){const stmt=sql.prepare(query);return {bind(...args){return {
+    async first<T>(){return (stmt.get(...args)??null) as T|null;},
+    async all<T>(){return {results:stmt.all(...args) as T[]};},
+    async run(){return stmt.run(...args);}
+  }}}}};
+  const asset=vi.fn(async()=>new Response("asset"));
+  const env:Env={DB,ASSETS:{fetch:asset},STRIPE_SECRET_KEY:"sk_test_fake",APP_ORIGIN:origin,
+    STRIPE_WEBHOOK_SECRET:"test",RESEND_API_KEY:"test",EMAIL_FROM:"login@example.org"};
+  const api=vi.fn<(url:string,init:RequestInit)=>Promise<Response>>();
   vi.stubGlobal("fetch",api);
-  return api;
-}
-const subscription={
-  status:"active",metadata:{hectara_user:"user_test",cycle:"weekly"},
-  current_period_end:Date.now()/1000+3600,
-  latest_invoice:{paid:true,amount_paid:2990},
-  items:{data:[{price:{currency:"brl",unit_amount:2990,recurring:{interval:"week",interval_count:1}}}]}
-};
-
-function fixture() {
-  const fetch = vi.fn(async()=>new Response("asset"));
-  const env = {ASSETS:{fetch},STRIPE_SECRET_KEY:"test",CLERK_SECRET_KEY:"test",NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:"test"};
-  return {fetch,env,request:(path:string)=>worker.fetch(new Request("https://example.org"+path),env)};
-}
-
-it("keeps the landing and account pages public",async()=>{
-  const {request}=fixture();
-  for (const path of ["/","/en/","/es/sign-up/","/pt-br/sign-in/"]) expect((await request(path)).status).toBe(200);
-});
-
-it("blocks anonymous map documents, route data and tiles",async()=>{
-  const {request,fetch}=fixture();
-  verify.mockResolvedValue({headers:new Headers(),isAuthenticated:false});
-  for (const path of ["/en/app","/en/app/index.txt","/en//%61pp/"]) {
-    const response=await request(path);
-    expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe("https://example.org/en/sign-in/");
+  function reply(...items:unknown[]){
+    items.forEach(item=>api.mockResolvedValueOnce(Response.json(item)));
   }
-  expect((await request("/tiles/test.pmtiles")).status).toBe(401);
-  expect(fetch).not.toHaveBeenCalled();
-});
-
-it("serves verified users without shared caching",async()=>{
-  signedIn();
-  stripe({data:[subscription]});
-  const response=await fixture().request("/pt-br/app/");
-  expect(await response.text()).toBe("asset");
-  expect(response.headers.get("cache-control")).toContain("no-store");
-});
-
-it("fails closed when verification is unavailable",async()=>{
-  const {request,env,fetch}=fixture();
-  verify.mockRejectedValue(new Error("unavailable"));
-  expect((await request("/es/app/")).headers.get("Location")).toContain("billing=error");
-  env.CLERK_SECRET_KEY="";
-  expect((await request("/tiles/test.pmtiles")).status).toBe(503);
-  expect(fetch).not.toHaveBeenCalled();
-});
-
-it.each([{status:"past_due"},{status:"canceled"},{current_period_end:1},
-  {latest_invoice:{paid:false,amount_paid:0}},{metadata:{hectara_user:"someone_else",cycle:"weekly"}},
-  {items:{data:[]}}])("denies unpaid or mismatched subscriptions %j",async override=>{
-  signedIn();
-  const data=[{...subscription,...override}];
-  stripe({data},{data},{data});
-  const {request,fetch}=fixture();
-  expect((await request("/en/app/?success=true")).headers.get("location")).toContain("billing=required");
-  expect((await request("/tiles/a.pmtiles")).status).toBe(403);
-  expect(await (await request("/api/billing/en/status")).json()).toEqual({paid:false});
-  expect(fetch).not.toHaveBeenCalled();
-});
-
-function checkout(plan:string,origin="https://example.org") {
-  return worker.fetch(new Request("https://example.org/api/billing/pt-br/"+plan,{
-    method:"POST",headers:{Origin:origin},body:"amount=1&customer=cus_fake"
-  }),fixture().env);
+  function request(path:string,body?:Record<string,string>,cookie="",source=origin){
+    return worker.fetch(new Request(origin+path,{method:body?"POST":"GET",headers:{Origin:source,Cookie:cookie},
+      body:body?new URLSearchParams(body):undefined}),env);
+  }
+  function link(index=1){
+    const mail=JSON.parse(String(api.mock.calls[index][1].body));
+    return mail.text.split("#token=")[1].split("\n")[0] as string;
+  }
+  async function login(){
+    reply(receipt,{});
+    await request(finish);
+    const result=await request("/api/billing/en/verify",{token:link()});
+    return result.headers.get("set-cookie")!.split(";")[0];
+  }
+  return {env,sql,asset,request,api,reply,login,link};
 }
-it.each([["weekly","week","2990"],["monthly","month","6990"],["annual","year","59990"]])("creates a trusted %s subscription",async (cycle,period,cents)=>{
-  signedIn();
-  getUser.mockResolvedValue({privateMetadata:{},emailAddresses:[]});
-  const api=stripe({id:"cus_real"},{data:[]},{data:[]},{url:"https://checkout.stripe.com/test"});
-  const response=await checkout(cycle);
-  expect(response.status).toBe(303);
-  expect(response.headers.get("location")).toBe("https://checkout.stripe.com/test");
-  expect(update).toHaveBeenCalledWith("user_test",{privateMetadata:{hectaraStripe_test:"cus_real"}});
-  const params=api.mock.calls[3][1].body as URLSearchParams;
-  expect(params.get("customer")).toBe("cus_real");
-  expect(params.get("subscription_data[metadata][hectara_user]")).toBe("user_test");
-  expect(params.get("line_items[0][price_data][unit_amount]")).toBe(cents);
+
+it("keeps landing and login pages public but protects map, route data and tiles",async()=>{
+  const {request,asset}=fixture();
+  for(const path of ["/","/en/","/es/sign-up/","/pt-br/sign-in/"]) expect((await request(path)).status).toBe(200);
+  for(const path of ["/en/app","/en/app/index.txt","/en//%61pp/"]) expect((await request(path)).headers.get("location")).toBe(origin+"/en/sign-in/");
+  expect((await request("/tiles/a.pmtiles")).status).toBe(401);
+  expect(asset).toHaveBeenCalledTimes(4);
+});
+it.each([["weekly","week","2990"],["monthly","month","6990"],["annual","year","59990"]])("starts %s before login using trusted BRL prices",async(cycle,period,price)=>{
+  const {reply,request,api}=fixture();
+  reply({url:"https://checkout.stripe.com/test"});
+  const result=await request("/api/billing/pt-br/"+cycle,{amount:"1",customer:"cus_fake"});
+  expect(result.status).toBe(303);
+  expect(result.headers.get("location")).toBe("https://checkout.stripe.com/test");
+  const params=api.mock.calls[0][1].body as URLSearchParams;
+  expect(params.has("customer")).toBe(false);
+  expect(params.get("line_items[0][price_data][unit_amount]")).toBe(price);
   expect(params.get("line_items[0][price_data][recurring][interval]")).toBe(period);
+  expect(params.get("success_url")).toContain("{CHECKOUT_SESSION_ID}");
 });
-it("rejects cross-site checkout and unknown cycles, then preserves a guest choice",async()=>{
-  expect((await checkout("weekly","https://invalid.example")).status).toBe(403);
-  expect((await checkout("cheap")).status).toBe(404);
-  verify.mockResolvedValue({headers:new Headers(),isAuthenticated:false});
-  expect((await checkout("annual")).headers.get("location")).toContain("/pt-br/sign-in/?plan=annual");
+it("rejects cross-site checkout, unconfigured email and unknown cycles",async()=>{
+  const {request,env,api}=fixture();
+  expect((await request("/api/billing/en/weekly",{},"","https://invalid.example")).status).toBe(403);
+  expect((await request("/api/billing/en/cheap",{})).status).toBe(404);
+  env.RESEND_API_KEY="";
+  expect((await request("/api/billing/en/annual",{})).headers.get("location")).toContain("billing=error");
+  expect(api).not.toHaveBeenCalled();
 });
-it("avoids a second subscription for a paying customer",async()=>{
-  signedIn();
-  const api=stripe({data:[subscription]});
-  expect((await checkout("monthly")).headers.get("location")).toBe("https://example.org/pt-br/app/");
+it.each([{status:"past_due"},{status:"canceled"},{current_period_end:1},{customer:"wrong"},
+  {latest_invoice:{paid:false,amount_paid:0}},{items:{data:[]}}])("rejects invalid subscription %j",async override=>{
+  const {request,reply,api}=fixture();
+  reply({...receipt,subscription:{...sub,...override}});
+  expect((await request(finish)).headers.get("location")).toContain("state=pending");
   expect(api).toHaveBeenCalledTimes(1);
 });
-
-it("opens the portal only for the signed-in customer",async()=>{
-  signedIn();
-  const api=stripe({data:[subscription]},{url:"https://billing.stripe.com/session"});
-  expect((await checkout("portal")).headers.get("location")).toBe("https://billing.stripe.com/session");
-  expect((api.mock.calls[1][1].body as URLSearchParams).get("customer")).toBe("cus_test");
+it("only unlocks after one-time verification and denies access after logout",async()=>{
+  const {request,reply,link,login}=fixture();
+  const cookie=await login();
+  expect((await request("/api/billing/en/verify",{token:link()})).headers.has("set-cookie")).toBe(false);
+  reply(sub);
+  const res=await request("/en/app/",undefined,cookie);
+  expect(await res.text()).toBe("asset");
+  expect(res.headers.get("cache-control")).toContain("no-store");
+  await request("/api/billing/en/logout",{},cookie);
+  expect((await request("/tiles/a",undefined,cookie)).status).toBe(401);
 });
-it("reuses a pending checkout for the same account and plan",async()=>{
-  signedIn();
-  const api=stripe({data:[]},{data:[{metadata:subscription.metadata,success_url:"https://example.org/pt-br/app/",url:"https://checkout.stripe.com/pending"}]});
-  expect((await checkout("weekly")).headers.get("location")).toBe("https://checkout.stripe.com/pending");
-  expect(api).toHaveBeenCalledTimes(2);
+it("checks renewal and redirects current subscribers without a duplicate checkout",async()=>{
+  const {request,reply,login}=fixture();
+  const cookie=await login();
+  reply(sub,{...sub,status:"canceled"});
+  expect((await request("/api/billing/en/monthly",{},cookie)).headers.get("location")).toBe(origin+"/en/app/");
+  expect((await request("/en/app/",undefined,cookie)).headers.get("location")).toContain("billing=required");
+});
+it("opens the portal only for the authenticated customer",async()=>{
+  const {request,reply,login,api}=fixture();
+  const cookie=await login();
+  reply(sub,{url:"https://billing.stripe.com/test"});
+  expect((await request("/api/billing/en/portal",{},cookie)).headers.get("location")).toContain("billing.stripe.com");
+  expect((api.mock.calls.at(-1)![1].body as URLSearchParams).get("customer")).toBe("cus_test");
+});
+it("rejects unsigned webhooks and sends one email across webhook and return",async()=>{
+  const {request,env,reply,api}=fixture();
+  const payload=JSON.stringify({type:"checkout.session.completed",data:{object:receipt}});
+  const sig=new Stripe("sk_test_fake").webhooks.generateTestHeaderString({payload,secret:"test"});
+  const hook=(signature:string)=>worker.fetch(new Request(origin+"/api/stripe/webhook",{method:"POST",headers:{"stripe-signature":signature},body:payload}),env);
+  expect((await hook("invalid")).status).toBe(400);
+  reply(receipt,{},receipt);
+  expect((await hook(sig)).status).toBe(204);
+  expect((await request(finish)).headers.has("set-cookie")).toBe(false);
+  expect(api.mock.calls.filter(([url])=>url.includes("resend.com"))).toHaveLength(1);
+});
+it("resends to returning customers, hides unknown addresses and rejects expired links",async()=>{
+  const {request,reply,link,sql,api}=fixture();
+  reply(receipt,{},{});
+  await request(finish);
+  for(const email of ["nobody@example.org","Buyer@example.org"])expect((await request("/api/billing/en/login",{email})).status).toBe(202);
+  expect(api).toHaveBeenCalledTimes(3);
+  sql.exec("UPDATE credentials SET expires=0");
+  expect((await request("/api/billing/en/verify",{token:link(2)})).headers.has("set-cookie")).toBe(false);
 });

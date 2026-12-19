@@ -12,7 +12,7 @@ const content = {
     annual:"Anual", monthly:"Mensal", year:"ano", month:"mês", save:"Economize", perYear:"por ano",
     yearly:"Um pagamento por ano", monthlyText:"Um pagamento por mês",
     review:"Revisar plano", confirm:"Continuar para o Stripe", edit:"Alterar plano", close:"Fechar",
-    terms:"Assinatura com renovação automática. Entre na sua conta e pague pelo Stripe para acessar o mapa. Cancele quando quiser.", cancel:"Pagamento cancelado. Você pode tentar novamente.", error:"Não foi possível verificar o pagamento. Tente novamente.", required:"Escolha um plano para acessar o mapa.", manage:"Gerenciar assinatura",
+    terms:"Assinatura com renovação automática. Pague pelo Stripe e receba o link de acesso por e-mail. Cancele quando quiser.", cancel:"Pagamento cancelado. Você pode tentar novamente.", error:"Não foi possível verificar o pagamento. Tente novamente.", required:"Escolha um plano para acessar o mapa.", manage:"Gerenciar assinatura",
     open:"Abrir o mapa", included:["Medições e GPS","Camadas do terreno","11 calculadoras de serviços"],
   },
   en:{
@@ -21,7 +21,7 @@ const content = {
     annual:"Annual", monthly:"Monthly", year:"year", month:"month", save:"Save", perYear:"per year",
     yearly:"One payment per year", monthlyText:"One payment per month",
     review:"Review plan", confirm:"Continue to Stripe", edit:"Change plan", close:"Close",
-    terms:"Subscriptions renew automatically. Sign in and pay through Stripe to access the map. Cancel anytime.", cancel:"Checkout canceled. You can try again.", error:"We couldn’t verify payment. Please try again.", required:"Choose a plan to access the map.", manage:"Manage subscription",
+    terms:"Subscriptions renew automatically. Pay through Stripe and receive a sign-in link by email. Cancel anytime.", cancel:"Checkout canceled. You can try again.", error:"We couldn’t verify payment. Please try again.", required:"Choose a plan to access the map.", manage:"Manage subscription",
     open:"Open map", included:["Measurements and GPS","Terrain layers","11 job calculators"],
   },
   es:{
@@ -30,7 +30,7 @@ const content = {
     annual:"Anual", monthly:"Mensual", year:"año", month:"mes", save:"Ahorra", perYear:"al año",
     yearly:"Un pago al año", monthlyText:"Un pago al mes",
     review:"Revisar plan", confirm:"Continuar a Stripe", edit:"Cambiar plan", close:"Cerrar",
-    terms:"La suscripción se renueva automáticamente. Inicia sesión y paga con Stripe para acceder al mapa. Cancela cuando quieras.", cancel:"Pago cancelado. Puedes volver a intentarlo.", error:"No se pudo verificar el pago. Inténtalo de nuevo.", required:"Elige un plan para acceder al mapa.", manage:"Gestionar suscripción",
+    terms:"La suscripción se renueva automáticamente. Paga con Stripe y recibe el enlace de acceso por correo. Cancela cuando quieras.", cancel:"Pago cancelado. Puedes volver a intentarlo.", error:"No se pudo verificar el pago. Inténtalo de nuevo.", required:"Elige un plan para acceder al mapa.", manage:"Gestionar suscripción",
     open:"Abrir mapa", included:["Mediciones y GPS","Capas del terreno","11 calculadoras de servicios"],
   },
 };
@@ -40,6 +40,7 @@ export function Plans({locale}:{locale:Locale}) {
   const [cycle,setCycle] = useState<Cycle>("annual");
   const [notice,setNotice] = useState<"error"|"cancel"|"required"|null>(null);
   const [paid,setPaid] = useState(false);
+  const [attempt,setAttempt]=useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const money = (cents:number)=> (cents/100).toLocaleString(tags[locale],{style:"currency",currency:"BRL",currencyDisplay:"narrowSymbol"});
   const periods = {weekly:t.week, monthly:t.month, annual:t.year};
@@ -93,7 +94,7 @@ export function Plans({locale}:{locale:Locale}) {
           </label>)}
       </fieldset>
       <button className="mt-7 inline-flex min-h-12 items-center gap-3 rounded-xl bg-accent px-7 font-semibold text-foreground hover:bg-white"
-        onClick={()=>{dialog.current?.showModal();}}>{t.review}<ArrowRight size={18}/></button>
+        onClick={()=>{setAttempt(crypto.randomUUID());dialog.current?.showModal();}}>{t.review}<ArrowRight size={18}/></button>
       <p className="mx-auto mt-4 max-w-md text-sm text-secondary">{t.terms}</p>
       </>}
     </div>
@@ -110,6 +111,7 @@ export function Plans({locale}:{locale:Locale}) {
       </div>
       <p className="text-sm leading-6">{t.terms}</p>
       <form method="post" action={`/api/billing/${locale}/${cycle}`}>
+      <input type="hidden" name="attempt" value={attempt}/>
       <button type="submit" className="mt-5 h-12 w-full rounded-xl bg-primary font-semibold text-white hover:bg-foreground">{t.confirm}</button>
       </form>
       <button onClick={()=>dialog.current?.close()} className="mt-2 h-11 w-full rounded-xl border border-primary">{t.edit}</button>
