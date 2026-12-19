@@ -12,6 +12,7 @@ export interface Env {
   APP_ORIGIN:string;
   STRIPE_SECRET_KEY:string;
   STRIPE_WEBHOOK_SECRET?:string;
+  OWNER_EMAIL?:string;
   EMAIL_FROM:string;
   RESEND_API_KEY:string;
   ASSETS:{fetch(request:Request):Promise<Response>};
@@ -24,6 +25,10 @@ export async function digest(value:string){
 }
 export function accountId(env:Env,email:string){
   return digest(env.APP_ORIGIN+":"+(env.STRIPE_SECRET_KEY.includes("_live_")?"live":"test")+":"+email.trim().toLowerCase());
+}
+export async function isOwner(env:Env,account:string){
+  const email=env.OWNER_EMAIL?.trim();
+  return !!email && account===await accountId(env,email);
 }
 export async function allowed(db:DB,scope:string,limit:number){
   const time=now();

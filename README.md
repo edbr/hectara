@@ -15,6 +15,10 @@ The home page and localized pages share the same marketing and address search fl
 5. Apply the D1 schema with `npx wrangler d1 migrations apply DB --remote` on first setup. Use `--local` for the preview. The Hectara database already has migration 0001.
 6. Test in Stripe sandbox before switching credentials. See [the launch review](docs/stripe-launch.md).
 
+## Optional owner access
+
+Set the Worker secret `OWNER_EMAIL` to one email address. Its owner must still confirm a single-use sign-in link. The Worker checks the verified session against this setting on each request. Removing the secret restores normal subscription checks. This exception does not create, modify or cancel a Stripe subscription. Keep the address out of the browser build.
+
 ## Passwordless access
 
 Customers select a plan, pay on Stripe, then confirm a one-time link sent to the checkout email. The signed webhook and checkout return both retrieve the current Stripe session. D1 stores the purchase once and associates it with a hash of the normalized email, origin and Stripe mode. The browser receives no session from the payment redirect. Returning customers can request another link from the localized sign-in page. Login links expire in 15 minutes. Confirming consumes the link and creates a 30-day HttpOnly session. Logout revokes that session.

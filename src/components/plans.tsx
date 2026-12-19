@@ -39,7 +39,7 @@ export function Plans({locale}:{locale:Locale}) {
   const t = content[locale];
   const [cycle,setCycle] = useState<Cycle>("annual");
   const [notice,setNotice] = useState<"error"|"cancel"|"required"|null>(null);
-  const [paid,setPaid] = useState(false);
+  const [access,setAccess] = useState<"none"|"owner"|"subscriber">("none");
   const [attempt,setAttempt]=useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const money = (cents:number)=> (cents/100).toLocaleString(tags[locale],{style:"currency",currency:"BRL",currencyDisplay:"narrowSymbol"});
@@ -58,9 +58,11 @@ export function Plans({locale}:{locale:Locale}) {
     const controller=new AbortController();
     fetch("/api/billing/"+locale+"/status",{cache:"no-store",signal:controller.signal})
       .then(async response=>{
-        if (response.ok && (await response.json()).paid===true) {
+        if (!response.ok) return;
+        const status=await response.json();
+        if (status.paid===true || status.owner===true) {
           dialog.current?.close();
-          setPaid(true);
+          setAccess(status.paid || status.canManage ? "subscriber" : "owner");
         }
       }).catch(()=>{ /* Checkout independently verifies the account. */ });
     return ()=>{cancelAnimationFrame(frame);controller.abort();};
@@ -73,11 +75,11 @@ export function Plans({locale}:{locale:Locale}) {
         {t.included.map(item=><li className="flex items-center gap-1" key={item}><Check size={16} className="text-accent"/>{item}</li>)}
       </ul>
       {notice && <p role="alert" className="mb-5 text-accent">{t[notice]}</p>}
-      {paid ? <div className="flex flex-wrap items-center justify-center gap-5">
+      {access!=="none" ? <div className="flex flex-wrap items-center justify-center gap-5">
         <a href={`/${locale}/app/`} className="rounded-xl bg-accent px-6 py-3 font-semibold text-foreground">{t.open}</a>
-        <form method="post" action={`/api/billing/${locale}/portal`}>
+        {access==="subscriber" && <form method="post" action={`/api/billing/${locale}/portal`}>
           <button className="rounded-xl border border-white px-6 py-3">{t.manage}</button>
-        </form>
+        </form>}
       </div> : <>
       <fieldset className="grid gap-4 text-left md:grid-cols-3">
         <legend className="sr-only">{t.title}</legend>

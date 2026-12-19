@@ -35,3 +35,15 @@ test("email link requires confirmation and keeps the token out of the URL",async
   await page.getByRole("button",{name:"Send sign-in link"}).click();
   await expect(page.getByText(/Check your email/)).toBeVisible();
 });
+
+test("verified owner can open the map without plan selection",async({page})=>{
+  const {mockStyles,tiles,localTile}=await import("./tiles");
+  await mockStyles(page);
+  await page.route(tiles,localTile);
+  await page.route("**/api/billing/*/status",route=>route.fulfill({json:{owner:true,paid:false,account:"owner",canManage:false}}));
+  await page.goto("/pt-br/plans/");
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByText("Gerenciar assinatura")).toHaveCount(0);
+  await page.getByRole("link",{name:"Abrir o mapa"}).click();
+  await expect(page.locator(".maplibregl-map")).toBeVisible();
+});

@@ -1,5 +1,5 @@
 import {billing,checkout,provision,webhook} from "./billing";
-import {accountId,allowed,authenticate,clearCookie,emailLink,session,type Env} from "./auth";
+import {accountId,allowed,authenticate,clearCookie,emailLink,isOwner,session,type Env} from "./auth";
 import {isCycle} from "./src/config/plans";
 
 const worker = {
@@ -56,7 +56,7 @@ const worker = {
         if(email.length>254 || !/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email)) return new Response(null,{status:400});
         const account=await accountId(env,email);
         if(await allowed(env.DB,"email:"+ip,15) && await allowed(env.DB,account,3) &&
-            await env.DB.prepare("SELECT 1 FROM purchases WHERE account=?").bind(account).first()){
+            (await isOwner(env,account) || await env.DB.prepare("SELECT 1 FROM purchases WHERE account=?").bind(account).first())){
           await emailLink(env,email,locale);
         }
         return new Response(null,{status:202,headers});
@@ -71,7 +71,21 @@ const worker = {
         if(tile || action==="status") return new Response(null,{status:401,headers});
         return redirect(base+"sign-in/");
       }
-      const result=current?await billing(env,current.account,locale,action):{paid:false};
+      // The authenticated session determines ownership. Recheck on every request
+      // so changing the secret also revokes access for existing sessions.
+      const owner=current && await isOwner(env,current.account);
+      if(owner && current){
+        if(action==="status"){
+          const purchase=await env.DB.prepare("SELECT 1 FROM purchases WHERE account=?").bind(current.account).first();
+          return Response.json({owner:true,paid:false,canManage:!!purchase,account:current.account},{headers});
+        }
+        if(action==="portal"){
+          const portal=await billing(env,current.account,locale,action);
+          if(portal.url) return redirect(portal.url);
+        }
+        if(post) return redirect(base+"app/");
+      }
+      const result=current && !owner?await billing(env,current.account,locale,action):{paid:false};
       if(action==="status") return Response.json({paid:result.paid,account:current?.account},{headers});
       if(result.url) return redirect(result.url);
       if(post && result.paid) return redirect(base+"app/");
@@ -82,7 +96,7 @@ const worker = {
         const attempt=String((await request.formData()).get("attempt"));
         return redirect(await checkout(env,locale,action,/^[a-f0-9-]{36}$/.test(attempt)?attempt:crypto.randomUUID()));
       }
-      if(!result.paid){
+      if(!owner && !result.paid){
         if(tile) return new Response(null,{status:403,headers});
         return redirect(base+"plans/?billing=required");
       }

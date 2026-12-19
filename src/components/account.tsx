@@ -6,9 +6,9 @@ import {LogIn,LogOut} from "lucide-react";
 import {messages,type Locale} from "@/i18n/locales";
 
 const copy={
-  "pt-br":{login:"Entrar",logout:"Sair",plans:"Ver planos",back:"Voltar ao início",email:"Seu e-mail",send:"Enviar link de acesso",help:"Use o e-mail informado no pagamento.",sent:"Confira seu e-mail. Se houver uma assinatura, você receberá um link válido por 15 minutos.",pending:"Estamos verificando seu pagamento. Não pague de novo. Se o link não chegar, solicite outro abaixo.",expired:"Link inválido ou expirado. Solicite outro.",error:"Serviço indisponível. Tente novamente.",loading:"Aguarde…",confirm:"Confirme o acesso neste dispositivo."},
-  en:{login:"Sign in",logout:"Sign out",plans:"View plans",back:"Back to home",email:"Email address",send:"Send sign-in link",help:"Use the email you entered at checkout.",sent:"Check your email. If a subscription exists, you’ll receive a link valid for 15 minutes.",pending:"We’re checking your payment. Please don’t pay again. If your link doesn’t arrive, request another below.",expired:"Invalid or expired link. Request another.",error:"Service unavailable. Please try again.",loading:"Please wait…",confirm:"Confirm sign-in on this device."},
-  es:{login:"Iniciar sesión",logout:"Salir",plans:"Ver planes",back:"Volver al inicio",email:"Correo electrónico",send:"Enviar enlace de acceso",help:"Usa el correo que ingresaste al pagar.",sent:"Revisa tu correo. Si tienes una suscripción, recibirás un enlace válido durante 15 minutos.",pending:"Estamos verificando el pago. No vuelvas a pagar. Si no llega el enlace, solicita otro.",expired:"Enlace inválido o vencido. Solicita otro.",error:"Servicio no disponible. Inténtalo de nuevo.",loading:"Espera…",confirm:"Confirma el acceso en este dispositivo."},
+  "pt-br":{login:"Entrar",logout:"Sair",plans:"Ver planos",back:"Voltar ao início",email:"Seu e-mail",send:"Enviar link de acesso",help:"Use o e-mail da sua conta.",sent:"Confira seu e-mail. Se a conta tiver acesso, você receberá um link válido por 15 minutos.",pending:"Estamos verificando seu pagamento. Não pague de novo. Se o link não chegar, solicite outro abaixo.",expired:"Link inválido ou expirado. Solicite outro.",error:"Serviço indisponível. Tente novamente.",loading:"Aguarde…",confirm:"Confirme o acesso neste dispositivo."},
+  en:{login:"Sign in",logout:"Sign out",plans:"View plans",back:"Back to home",email:"Email address",send:"Send sign-in link",help:"Use your account email.",sent:"Check your email. If your account has access, you’ll receive a link valid for 15 minutes.",pending:"We’re checking your payment. Please don’t pay again. If your link doesn’t arrive, request another below.",expired:"Invalid or expired link. Request another.",error:"Service unavailable. Please try again.",loading:"Please wait…",confirm:"Confirm sign-in on this device."},
+  es:{login:"Iniciar sesión",logout:"Salir",plans:"Ver planes",back:"Volver al inicio",email:"Correo electrónico",send:"Enviar enlace de acceso",help:"Usa el correo de tu cuenta.",sent:"Revisa tu correo. Si tu cuenta tiene acceso, recibirás un enlace válido durante 15 minutos.",pending:"Estamos verificando el pago. No vuelvas a pagar. Si no llega el enlace, solicita otro.",expired:"Enlace inválido o vencido. Solicita otro.",error:"Servicio no disponible. Inténtalo de nuevo.",loading:"Espera…",confirm:"Confirma el acceso en este dispositivo."},
 };
 const button="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-primary bg-primary px-3 text-sm font-semibold text-white hover:bg-foreground";
 export function Account({locale,compact=false}:{locale:Locale;compact?:boolean}){
@@ -80,7 +80,7 @@ export function MapAccess({locale,children}:{locale:Locale;children:React.ReactN
         if(!response.ok) throw new Error();
         const result=await response.json();
         if(!active) return;
-        if(result.paid!==true) return location.replace(new URL("plans/?billing=required",base));
+        if(result.paid!==true && result.owner!==true) return location.replace(new URL("plans/?billing=required",base));
         try{
           const previous=sessionStorage.getItem("hectara.owner");
           if(previous && previous!==result.account){

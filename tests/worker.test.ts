@@ -134,3 +134,26 @@ it("keeps paid weekly subscribers at the previous R$ 29,90 rate authorized",asyn
   reply({...sub,latest_invoice:{paid:true,amount_paid:2990},items:{data:[{price:{...price,unit_amount:2990}}]}});
   expect((await request("/en/app/",undefined,cookie)).status).toBe(200);
 });
+
+it("requires email verification for owner access and revokes it when the secret changes",async()=>{
+  const {env,request,reply,link,api}=fixture();
+  env.OWNER_EMAIL="Owner@example.org";
+  const address="owner@example.org";
+  reply({});
+  await request("/api/billing/en/login",{email:"owner+other@example.org"});
+  expect(api).not.toHaveBeenCalled();
+  await request("/api/billing/en/login",{email:address});
+  expect((await request("/tiles/a")).status).toBe(401);
+  const result=await request("/api/billing/en/verify",{token:link(0)});
+  const cookie=result.headers.get("set-cookie")!.split(";")[0];
+  const status=await request("/api/billing/en/status",undefined,cookie);
+  expect(await status.json()).toMatchObject({owner:true,paid:false,canManage:false});
+  for(const path of ["/pt-br/app/","/tiles/a"]){
+    expect((await request(path,undefined,cookie)).status).toBe(200);
+  }
+  expect((await request("/api/billing/en/weekly",{},cookie)).headers.get("location")).toBe(origin+"/en/app/");
+  expect(api).toHaveBeenCalledTimes(1);
+  delete env.OWNER_EMAIL;
+  expect((await request("/tiles/a",undefined,cookie)).status).toBe(403);
+  expect((await request("/en/app/",undefined,cookie)).headers.get("location")).toContain("billing=required");
+});
