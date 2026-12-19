@@ -4,7 +4,7 @@ Brazil-first, mobile-first web application for measuring geographic distances an
 
 ## Landing page and plans
 
-The home page and localized pages share the same marketing and address search flow. The aerial image and measurements are illustrative. The plan picker at #plans compares the same tools on weekly, monthly and annual billing. Prices in `src/config/plans.ts` are BRL cents. The Worker uses this allowlist to create recurring card subscriptions in Stripe Checkout. Weekly costs R$ 29,90, monthly R$ 69,90 and annual R$ 599,90. Stripe creates the prices during checkout.
+The home page and localized pages share the same marketing and address search flow. The aerial image and measurements are illustrative. The plan picker on each localized /plans/ page compares the same tools on weekly, monthly and annual billing. Prices in `src/config/plans.ts` are BRL cents. The Worker uses this allowlist to create recurring card subscriptions in Stripe Checkout. Weekly costs R$ 39,90, monthly R$ 69,90 and annual R$ 599,90. Stripe creates the prices during checkout.
 
 ## Stripe setup
 

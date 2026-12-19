@@ -8,8 +8,8 @@ import type {DB,Env} from "../auth";
 afterEach(()=>vi.unstubAllGlobals());
 const origin="https://example.org";
 const sub={id:"sub_test",customer:"cus_test",metadata:{app:"hectara-v2",cycle:"weekly"},status:"active",
-  current_period_end:Date.now()/1000+3600,latest_invoice:{paid:true,amount_paid:2990},
-  items:{data:[{price:{currency:"brl",unit_amount:2990,recurring:{interval:"week",interval_count:1}}}]}};
+  current_period_end:Date.now()/1000+3600,latest_invoice:{paid:true,amount_paid:3990},
+  items:{data:[{price:{currency:"brl",unit_amount:3990,recurring:{interval:"week",interval_count:1}}}]}};
 const receipt={id:"cs_test_paid",customer:"cus_test",customer_details:{email:"buyer@example.org"},mode:"subscription",
   status:"complete",payment_status:"paid",subscription:sub,metadata:{...sub.metadata,locale:"en"}};
 const finish="/api/billing/en/complete?session_id=cs_test_paid";
@@ -54,7 +54,7 @@ it("keeps landing and login pages public but protects map, route data and tiles"
   expect((await request("/tiles/a.pmtiles")).status).toBe(401);
   expect(asset).toHaveBeenCalledTimes(4);
 });
-it.each([["weekly","week","2990"],["monthly","month","6990"],["annual","year","59990"]])("starts %s before login using trusted BRL prices",async(cycle,period,price)=>{
+it.each([["weekly","week","3990"],["monthly","month","6990"],["annual","year","59990"]])("starts %s before login using trusted BRL prices",async(cycle,period,price)=>{
   const {reply,request,api}=fixture();
   reply({url:"https://checkout.stripe.com/test"});
   const result=await request("/api/billing/pt-br/"+cycle,{amount:"1",customer:"cus_fake"});
@@ -125,4 +125,12 @@ it("resends to returning customers, hides unknown addresses and rejects expired 
   expect(api).toHaveBeenCalledTimes(3);
   sql.exec("UPDATE credentials SET expires=0");
   expect((await request("/api/billing/en/verify",{token:link(2)})).headers.has("set-cookie")).toBe(false);
+});
+
+it("keeps paid weekly subscribers at the previous R$ 29,90 rate authorized",async()=>{
+  const {request,reply,login}=fixture();
+  const cookie=await login();
+  const price=sub.items.data[0].price;
+  reply({...sub,latest_invoice:{paid:true,amount_paid:2990},items:{data:[{price:{...price,unit_amount:2990}}]}});
+  expect((await request("/en/app/",undefined,cookie)).status).toBe(200);
 });

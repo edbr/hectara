@@ -29,7 +29,9 @@ function paid(sub:Subscription,p:Purchase){
   return sub.id===p.subscription && sub.customer===p.customer && sub.metadata.app==="hectara-v2" &&
     isCycle(p.cycle) && sub.metadata.cycle===p.cycle && sub.status==="active" &&
     sub.current_period_end*1000>Date.now() && sub.latest_invoice?.paid && sub.latest_invoice.amount_paid>0 &&
-    price?.currency==="brl" && price.unit_amount===prices[p.cycle] &&
+    price?.currency==="brl" &&
+    // Keep existing weekly subscriptions valid at their original price.
+    (price.unit_amount===prices[p.cycle] || (p.cycle==="weekly" && price.unit_amount===2990)) &&
     price.recurring?.interval===intervals[p.cycle] && price.recurring.interval_count===1;
 }
 export async function checkout(env:Env,locale:string,cycle:Cycle,attempt:string){
@@ -37,7 +39,7 @@ export async function checkout(env:Env,locale:string,cycle:Cycle,attempt:string)
   const result=await stripe<{url:string}>(env,"checkout/sessions",{
     mode:"subscription",locale:locale==="pt-br"?"pt-BR":locale,
     success_url:root+"/api/billing/"+locale+"/complete?session_id={CHECKOUT_SESSION_ID}",
-    cancel_url:root+"/"+locale+"/?plan="+cycle+"&billing=cancel#plans",
+    cancel_url:root+"/"+locale+"/plans/?plan="+cycle+"&billing=cancel",
     "payment_method_types[0]":"card","metadata[app]":"hectara-v2","metadata[locale]":locale,"metadata[cycle]":cycle,
     "subscription_data[metadata][app]":"hectara-v2","subscription_data[metadata][cycle]":cycle,
     "line_items[0][quantity]":"1","line_items[0][price_data][currency]":"brl",
@@ -97,7 +99,7 @@ export async function billing(env:Env,account:string,locale:string,action:string
       cache.set(account,Math.min(sub.current_period_end*1000,Date.now()+30000));
     }
     if(action==="portal" || (isCycle(action) && !active && ["active","past_due","unpaid","paused"].includes(sub.status))){
-      const portal=await stripe<{url:string}>(env,"billing_portal/sessions",{customer:p.customer,return_url:env.APP_ORIGIN+"/"+locale+"/#plans"});
+      const portal=await stripe<{url:string}>(env,"billing_portal/sessions",{customer:p.customer,return_url:env.APP_ORIGIN+"/"+locale+"/plans/"});
       return {paid:active,url:portal.url};
     }
     if(active) return {paid:true};

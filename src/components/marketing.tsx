@@ -1,15 +1,15 @@
 import { selection } from "@/features/measurement/selection";
 import Image from "next/image";
-import { ArrowDownRight, Layers3, MapPinned, Calculator, ScanLine } from "lucide-react";
+import { Layers3, MapPinned, Calculator, ScanLine } from "lucide-react";
 import { messages, type Locale } from "@/i18n/locales";
 import { Preferences } from "./preferences";
 import { Account } from "./account";
 import { AddressStart } from "./address-start";
-import { Plans } from "./plans";
+import { EstimatePreview } from "./estimate-preview";
 
 const copy = {
   "pt-br":{
-    map:"Abrir mapa", plans:"Ver planos", label:"Mapas e medições para o Brasil",
+    plans:"Ver planos", label:"Mapas e medições para o Brasil",
     title:"Meça seu terreno.", accent:"Planeje a obra.",
     intro:"Encontre o endereço, trace os limites e descubra quanto material comprar antes de pedir um orçamento.",
     example:"Exemplo de medição", area:"Área", perimeter:"Perímetro", image:"Ilustração aérea de uma propriedade rural com o terreno demarcado",
@@ -22,7 +22,7 @@ const copy = {
     note:"As medições são aproximadas. A cobertura varia por região. Para confirmar limites, consulte o levantamento do imóvel.",
   },
   en:{
-    map:"Open map",plans:"View plans",label:"Maps and measurements for Brazil",
+    plans:"View plans",label:"Maps and measurements for Brazil",
     title:"Measure your land.",accent:"Plan your project.",
     intro:"Find an address, trace the boundary and estimate how much material to buy before you ask for a quote.",
     example:"Example measurement",area:"Area",perimeter:"Perimeter",image:"Illustrated aerial view of a rural property with a measured outline",
@@ -35,7 +35,7 @@ const copy = {
     note:"Measurements are approximate. Coverage varies by region. Check a property survey to confirm boundaries.",
   },
   es:{
-    map:"Abrir mapa",plans:"Ver planes",label:"Mapas y mediciones para Brasil",
+    plans:"Ver planes",label:"Mapas y mediciones para Brasil",
     title:"Mide tu terreno.",accent:"Planifica tu obra.",
     intro:"Busca una dirección, traza los límites y calcula cuánto material comprar antes de pedir un presupuesto.",
     example:"Ejemplo de medición",area:"Área",perimeter:"Perímetro",image:"Ilustración aérea de una propiedad rural con el terreno delimitado",
@@ -54,15 +54,15 @@ const icons = [MapPinned,Layers3,Calculator];
 export function Marketing({locale}:{locale:Locale}) {
   const t = copy[locale];
   const decimal = locale==="en" ? "." : ",";
-  const map = `/${locale}/app/`;
+  const plans = `/${locale}/plans/`;
   return <div className="bg-[#f8faf5] text-[#163c34]">
     <header className="border-b border-[#d8e1d9]">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-8 lg:px-12">
-        <a href={map} className="flex items-center gap-2 text-xl font-bold tracking-tight sm:text-2xl">
+        <a href={`/${locale}/`} className="flex items-center gap-2 text-xl font-bold tracking-tight sm:text-2xl">
           <Image src="/icon.svg" width={40} height={40} alt="" unoptimized/>Hectara
         </a>
-        <nav className="ml-auto hidden items-center gap-6 pr-6 text-sm font-medium md:flex">
-          <a href={map}>{t.map}</a><a href="#plans">{t.plans}</a>
+        <nav className="ml-auto flex items-center text-sm font-medium sm:pr-4">
+          <a className="inline-flex min-h-11 items-center px-1 hover:underline" href={plans}>{t.plans}</a>
         </nav>
         <Account locale={locale}/>
       </div>
@@ -103,10 +103,9 @@ export function Marketing({locale}:{locale:Locale}) {
               </article>;
             })}
           </div>
-          <a href="#plans" className="mt-8 inline-flex items-center gap-2 border-b-2 border-route py-2 font-semibold">{t.plans}<ArrowDownRight size={18}/></a>
         </div>
       </section>
-      <Plans locale={locale}/>
+      <EstimatePreview locale={locale} plansLabel={t.plans}/>
     </main>
     <footer className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-5 py-8 md:flex-row md:px-12">
       <p className="max-w-md text-sm text-muted-foreground">{t.note}</p>

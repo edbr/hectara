@@ -13,7 +13,9 @@
     "test:browser": "playwright test",
     "predev": "node scripts/local-tiles.mjs public",
     "prebuild": "node scripts/local-tiles.mjs detach",
-    "postbuild": "node scripts/local-tiles.mjs out"
+    "postbuild": "node scripts/local-tiles.mjs out",
+    "configure:production": "bash scripts/configure-production.sh",
+    "check:production": "bash scripts/configure-production.sh --check"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.0.2",

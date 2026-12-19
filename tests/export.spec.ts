@@ -5,9 +5,9 @@ test.beforeEach(async ({ page }) => { await mockStyles(page); await page.route(t
 for (const locale of ["pt-br", "en", "es"]) {
   test(`static navigation and refresh in ${locale}`, async ({ page }) => {
     await page.goto("/");
-    await page.locator(`a[href="/${locale}/"]`).click();
+    await page.locator(`footer a[href="/${locale}/"]`).click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await page.getByRole("link").first().click();
+    await page.locator(`a[href="/${locale}/app/"]`).click();
     await expect(page).toHaveURL(`/${locale}/app/`);
     expect((await page.reload())?.ok()).toBe(true);
     await expect(page.getByRole("main")).toBeVisible();

@@ -60,7 +60,7 @@ export function AccountScreen({locale}:{locale:Locale;mode:"sign-in"|"sign-up"})
           <input type="email" required autoComplete="email" name="email" maxLength={254} className="mb-4 mt-2 block min-h-12 w-full rounded-xl border border-[#637d75] px-3 text-base"/>
         </label>
         <button disabled={state==="loading"} className={button+" w-full"}>{t.send}</button>
-        <a href={`/${locale}/#plans`} className="mt-5 block text-center text-sm underline">{t.plans}</a>
+        <a href={`/${locale}/plans/`} className="mt-5 block text-center text-sm underline">{t.plans}</a>
       </form>}
     </section>
     <a className="py-3 font-medium" href={`/${locale}/`}>← {t.back}</a>
@@ -80,7 +80,7 @@ export function MapAccess({locale,children}:{locale:Locale;children:React.ReactN
         if(!response.ok) throw new Error();
         const result=await response.json();
         if(!active) return;
-        if(result.paid!==true) return location.replace(new URL("?billing=required#plans",base));
+        if(result.paid!==true) return location.replace(new URL("plans/?billing=required",base));
         try{
           const previous=sessionStorage.getItem("hectara.owner");
           if(previous && previous!==result.account){

@@ -11,7 +11,7 @@ const content = {
     weekly:"Semanal", week:"semana", weeklyText:"Um pagamento por semana", comparison:"em relação a 12 mensalidades",
     annual:"Anual", monthly:"Mensal", year:"ano", month:"mês", save:"Economize", perYear:"por ano",
     yearly:"Um pagamento por ano", monthlyText:"Um pagamento por mês",
-    review:"Revisar plano", confirm:"Continuar para o Stripe", edit:"Alterar plano", close:"Fechar",
+    cta:"Continuar com o plano", review:"Revisar plano", confirm:"Continuar para o Stripe", edit:"Alterar plano", close:"Fechar",
     terms:"Assinatura com renovação automática. Pague pelo Stripe e receba o link de acesso por e-mail. Cancele quando quiser.", cancel:"Pagamento cancelado. Você pode tentar novamente.", error:"Não foi possível verificar o pagamento. Tente novamente.", required:"Escolha um plano para acessar o mapa.", manage:"Gerenciar assinatura",
     open:"Abrir o mapa", included:["Medições e GPS","Camadas do terreno","11 calculadoras de serviços"],
   },
@@ -67,7 +67,7 @@ export function Plans({locale}:{locale:Locale}) {
   },[locale]);
   return <section id="plans" aria-labelledby="plan-title" className="scroll-mt-4 bg-[#163c34] px-5 py-16 text-center text-white md:py-24">
     <div className="mx-auto max-w-5xl">
-      <h2 id="plan-title" className="text-4xl font-semibold tracking-tight md:text-5xl">{t.title}</h2>
+      <h1 id="plan-title" className="text-4xl font-semibold tracking-tight md:text-5xl">{t.title}</h1>
       <p className="mx-auto mt-4 max-w-lg text-secondary">{t.intro}</p>
       <ul className="my-7 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm">
         {t.included.map(item=><li className="flex items-center gap-1" key={item}><Check size={16} className="text-accent"/>{item}</li>)}
@@ -94,7 +94,7 @@ export function Plans({locale}:{locale:Locale}) {
           </label>)}
       </fieldset>
       <button className="mt-7 inline-flex min-h-12 items-center gap-3 rounded-xl bg-accent px-7 font-semibold text-foreground hover:bg-white"
-        onClick={()=>{setAttempt(crypto.randomUUID());dialog.current?.showModal();}}>{t.review}<ArrowRight size={18}/></button>
+        onClick={()=>{setAttempt(crypto.randomUUID());dialog.current?.showModal();}}>{"cta" in t ? t.cta : t.review}<ArrowRight size={18}/></button>
       <p className="mx-auto mt-4 max-w-md text-sm text-secondary">{t.terms}</p>
       </>}
     </div>

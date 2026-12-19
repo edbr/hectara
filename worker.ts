@@ -84,7 +84,7 @@ const worker = {
       }
       if(!result.paid){
         if(tile) return new Response(null,{status:403,headers});
-        return redirect(base+"?billing=required#plans");
+        return redirect(base+"plans/?billing=required");
       }
       const asset=await env.ASSETS.fetch(request);
       const response=new Response(asset.body,asset);
@@ -93,7 +93,7 @@ const worker = {
     } catch {
       if(action==="complete") return redirect(base+"sign-in/?state=pending");
       if(action==="login") return fail();
-      if(post || app) return redirect(base+"?billing=error#plans");
+      if(post || app) return redirect(base+"plans/?billing=error");
       return fail();
     }
   },

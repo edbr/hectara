@@ -18,7 +18,7 @@ test("signed-in users cannot open the map with a saved choice or forged success 
   await page.route("**/api/billing/*/status",route=>route.fulfill({json:{paid:false}}));
   await page.addInitScript(()=>localStorage.setItem("hectara.plan.v1","annual"));
   await page.goto("/en/app/?success=true");
-  await expect(page).toHaveURL(/billing=required#plans$/);
+  await expect(page).toHaveURL(/billing=required$/);
   await expect(page.locator(".maplibregl-map")).toHaveCount(0);
   await expect(page.getByText("Choose a plan to access the map.")).toBeVisible();
 });
