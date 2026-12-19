@@ -78,7 +78,8 @@ export function SmartTools({ map, locale, mode, imagery, state, dispatch, area }
   const [tolerance, setTolerance] = useState(24);
   const sample = useRef<Awaited<ReturnType<typeof sampleImage>> | null>(null);
   const [container, setContainer] = useState<HTMLElement>();
-  const active = area ? tool : "select";
+  const finished = state.status === "completed";
+  const active = finished ? null : area ? tool : "select";
   const photo = mode === "similar";
   useEffect(() => {
     const m = map.current;
@@ -126,12 +127,14 @@ export function SmartTools({ map, locale, mode, imagery, state, dispatch, area }
     ["erase", Eraser, ["Borracha", "Erase", "Borrador"]],
   ] as const;
   const instruction =
-    active !== "select"
+    active && active !== "select"
       ? tr([
           "Arraste sobre o mapa. Use Selecionar para voltar a navegar.",
           "Drag on the map. Choose Select to pan again.",
           "Arrastra en el mapa. Usa Seleccionar para navegar.",
         ])
+      : finished
+        ? tr(["Escolha uma ferramenta para editar a área.", "Choose a tool to edit the area.", "Elige una herramienta para editar el área."])
       : mode === "area"
         ? tr([
             "Arraste os vértices ou use o pincel.",
@@ -160,6 +163,7 @@ export function SmartTools({ map, locale, mode, imagery, state, dispatch, area }
             disabled={id !== "select" && !area}
             onClick={() => {
               setNotice(undefined);
+              if (finished) dispatch({ type: "edit" });
               setTool(id);
               if (id !== "select") sample.current = null;
             }}
@@ -169,7 +173,7 @@ export function SmartTools({ map, locale, mode, imagery, state, dispatch, area }
           </Button>
         ))}
       </div>
-      {active !== "select" ? (
+      {active && active !== "select" ? (
         <label className="mt-2 block">
           {tr(["Diâmetro", "Diameter", "Diámetro"])} · {radius * 2} px
           <input
@@ -222,7 +226,7 @@ export function SmartTools({ map, locale, mode, imagery, state, dispatch, area }
         </p>
       )}
       {container &&
-        active !== "select" &&
+        active && active !== "select" &&
         createPortal(
           <Stroke
             key={active}

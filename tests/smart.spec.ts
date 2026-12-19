@@ -145,3 +145,22 @@ test("a continuous brush stroke extends a hand-drawn field and undoes in one ste
   await button(page, "Undo").click();
   await expect(result).toHaveText(initial);
 });
+
+test("finished gravel outlines can be edited with the eraser", async ({ page }) => {
+  await button(page, "Gravel").click();
+  const canvas = page.locator("canvas");
+  for (const [x, y] of [[150, 240], [400, 240], [400, 420], [150, 420]]) {
+    await canvas.click({ position: { x, y } });
+  }
+  await button(page, "Finish").click();
+  await expect(button(page, "Brush")).toBeVisible();
+  const area = page.locator("[data-selection-summary] dd").first();
+  const before = await area.innerText();
+  await button(page, "Erase").click();
+  await page.locator("[data-brush]").click({ position: { x: 280, y: 310 } });
+  await expect(area).not.toHaveText(before);
+  await button(page, "Select").click();
+  await expect(page.locator("[data-brush]")).toHaveCount(0);
+  await button(page, "Undo").click();
+  await expect(area).toHaveText(before);
+});

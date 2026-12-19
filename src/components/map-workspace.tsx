@@ -508,8 +508,8 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
     }} meters={result.totalMeters} area={preview || area} locale={locale} state={state} dispatch={dispatch} labels={labels}
       total={formatDistance(result.totalMeters, tags[locale], unit)} onUnit={setUnit} storageError={storageError}
     >
-      {(smart || (tool==="area" && area>0)) && !cutting && !walking && phase==="ready" && state.status==="drawing" &&
-        <SmartTools key={tool} map={map} locale={locale} mode={tool} imagery={imagery} state={state} dispatch={dispatch} area={area}/>}
+      {(smart ? state.status==="drawing" : polygon && area>0) && !cutting && !walking && phase==="ready" &&
+        <SmartTools key={tool} map={map} locale={locale} mode={smart ? tool : "area"} imagery={imagery} state={state} dispatch={dispatch} area={area}/>}
       <AreaDashboard locale={locale} parcel={selection.parcel} busy={walking || cutting || phase!=="ready"} onOpen={record=>{
         changePath({type:"restore",state:{...initial,...areaShape(record.rings)}});
         setTool("area");
