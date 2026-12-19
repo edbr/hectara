@@ -52,7 +52,7 @@ export function MeasurementPanel({ tools, busy, tool, setTool, meters, area, loc
       </div>}
       <div className="mb-3 grid">
         <Button className="bg-primary text-white hover:bg-foreground disabled:opacity-50" disabled={busy || (!done && (isArea(tool) ? !area : count < (tool==="marker" ? 1 : 2))) || !!state.beforeDrag}
-          onClick={() => dispatch({type:done ? "edit" : "finish"})}>{done ? t.edit : t.finish}</Button>
+          onClick={() => {if(done && (tool==="roads" || tool==="similar"))setTool("area"); dispatch({type:done ? "edit" : "finish"});}}>{done ? t.edit : t.finish}</Button>
       </div>
       {storageError && <p role="alert">{t.sessionError}</p>}
       {distanceMode && <Preferences locale={locale} language={t.language} error={t.storage} onUnit={onUnit}

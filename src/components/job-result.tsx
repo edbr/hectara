@@ -53,7 +53,8 @@ export function JobResult({tool,locale,vertices,area,meters}:Props) {
   const size = polygon ? area : meters;
   const hint = polygon ? n<3 ? t.trace : t.crossed : n ? t.nextPoint : t.start;
   const perimeter = outerPerimeter(vertices,meters);
-  if (tool==="area") return <div className={card}>{!area ? hint : <>
+  if((tool==="roads" || tool==="similar") && !area)return null;
+  if (tool==="area" || tool==="roads" || tool==="similar") return <div className={card}>{!area ? hint : <>
     <output className={headline}>{format(area,"m²")}</output>
     {format(area/10000,"ha")} · {tr(["Perímetro externo","Outer perimeter","Perímetro exterior"])} {format(perimeter,"m")}
   </>}</div>;

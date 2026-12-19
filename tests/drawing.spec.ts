@@ -228,3 +228,60 @@ test("editing a finished distance keeps the lime selection stroke", async ({page
     },sample.toString("base64"));
   }).toBeGreaterThan(20);
 });
+
+test("parcel analysis uses complementary vegetation masks, clips and profiles the outline",async ({page})=>{
+  const png=async(alpha:number)=>Buffer.from(await page.evaluate(a=>{
+    const canvas=document.createElement("canvas");
+    canvas.width=canvas.height=256;
+    const ctx=canvas.getContext("2d")!;
+    ctx.fillStyle="rgba(128,20,0,"+a+")";
+    ctx.fillRect(0,0,256,256);
+    return canvas.toDataURL().split(",")[1];
+  },alpha),"base64");
+  const solid=await png(1),blank=await png(0);
+  const headers={"access-control-allow-origin":"*","access-control-allow-headers":"tenant-id"};
+  await page.route("https://prd.plataforma.mapbiomas.org/**",route=>{
+    const native=new URL(route.request().url()).searchParams.getAll("pixelValue").includes("3");
+    return route.fulfill({headers,json:{url:"https://earthengine.googleapis.com/v1/projects/mapbiomas/maps/"+(native?"green":"other")+"/tiles/{z}/{x}/{y}"}});
+  });
+  await page.route("https://earthengine.googleapis.com/**",route=>route.fulfill({headers,contentType:"image/png",body:route.request().url().includes("/green/")?solid:blank}));
+  await page.route("https://s3.amazonaws.com/elevation-tiles-prod/**",route=>route.fulfill({headers,contentType:"image/png",body:solid}));
+  await page.route("https://geoservicos.ibge.gov.br/**",route=>route.fulfill({headers,json:{type:"FeatureCollection",features:[]}}));
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  await button("Gravel").click();
+  for(const position of [{x:150,y:180},{x:600,y:180},{x:600,y:470},{x:150,y:470}]) await page.locator("canvas").click({position});
+  await button("Layers").click();
+  await page.getByLabel("Clip thematic layers to parcel").check();
+  await button("Vegetation").click();
+  // A closed outline starts analysis automatically, even before opening Layers.
+  const analysis=page.locator("[data-analysis]");
+  await expect(analysis.getByText("Native vegetation")).toBeVisible();
+  await expect(analysis.getByText("100%",{exact:true})).toBeVisible();
+  await expect(analysis.locator("dd")).toHaveText(["20 m","20 m","0 m","0%","100%","—"]);
+  await expect(analysis.locator("svg[viewBox='0 0 240 68'] polyline")).toHaveCount(1);
+  await expect(page.getByText(/Detail unavailable/)).toHaveCount(0);
+});
+
+test("tools search matches accents and one-tap favorites persist",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/pt-br/app/");
+  const picker=page.getByRole("dialog");
+  const open=()=>page.getByRole("button",{name:"Ferramentas",exact:true}).click();
+  await open();
+  await picker.screenshot({path:test.info().outputPath("tools.png")});
+  const search=picker.getByRole("textbox");
+  await search.fill("iluminacao");
+  await expect(picker.getByText("Iluminação",{exact:false}).first()).toBeVisible();
+  await search.fill("areia");
+  await picker.getByRole("button",{name:"Favoritos · Areia"}).click();
+  await expect(picker.getByRole("button",{name:"Favoritos · Areia"})).toHaveAttribute("aria-pressed","true");
+  await search.fill("xyzxyz");
+  await picker.getByRole("button",{name:"Ver todas"}).click();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await open();
+  await expect(picker.getByRole("button",{name:"Areia",exact:true})).toBeVisible();
+  await expect(picker.getByRole("button",{name:"Distância",exact:true})).toHaveAttribute("aria-pressed","true");
+  await picker.getByRole("button",{name:"Fechar"}).click();
+  await expect(picker).toBeHidden();
+});

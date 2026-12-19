@@ -36,6 +36,8 @@ npm run dev
 
 Open http://localhost:3000/. The URL selects the language. The localized app pages save language and distance preferences in localStorage (hectara.locale and hectara.unit). The Next.js development server previews public pages only. For local checkout and map access put the three secrets above in ignored `.dev.vars` for Wrangler. Use sandbox credentials.
 
+For local owner access, set `OWNER_EMAIL` and `LOCAL_OWNER_LOGIN=1` in the ignored local Wrangler environment file. Keep the Worker bound to loopback and use local D1. Never enable this flag on a shared preview. After building, run `npx wrangler@4.175.0 dev --local --port 3001` and open http://localhost:3001/pt-br/sign-in/. Choose “Entrar como proprietário · Local” to start an isolated eight-hour map session without email or payment. Remove the flag and restart Wrangler to disable it.
+
 Stop the development server before running the Worker preview on the same port.
 
 ```sh
@@ -70,16 +72,22 @@ The build exports to `out/`. Browser tests serve that directory on port 4173. Re
 
 ### Terrain and environment
 
-Open Camadas → Terreno e ambiente. Brasil is the default. Select one layer at a time, then adjust opacity or follow the zoom shortcut. Switching to Rio · IPP retains the selected theme and uses municipal sources. Each provider receives requests for the visible region. The overlays are regional reference data and do not affect measurements or estimates.
+Open Camadas → Terreno e ambiente. Brasil is the default. Compare layers enables multiple topics with independent opacity. Draw an area to clip thematic overlays, including cutouts. Relief, contours and 3D remain visible for context. Providers receive requests for the visible region. A drawn polygon or closed measurement triggers analysis automatically after an 850 ms pause, even with Camadas collapsed. Open Camadas to see the report. Edits cancel stale requests. Use Analisar medição for open lines. Analysis sends sample locations or tile requests and a drainage search box to the relevant providers. With CadParcel or SIGEF enabled, center one complete parcel and choose Selecionar lote central. Number markers, ambiguous matches and tile fragments are excluded.
 
 | Brasil layer | Source and coverage | Start zoom |
 |---|---|---|
 | Flooding | [IBGE BC250 2025](https://www.ibge.gov.br/geociencias/cartas-e-mapas/bases-cartograficas-continuas/2224-np-brasil/15759-brasil.html) mapped flood-prone areas, partial coverage. Use the Maranhão example. Blank areas cannot establish safety. | 4 |
 | Waterways | IBGE BC250 2025 drainage network, 1:250,000 | 7 |
 | Protected | IBGE conservation units, C04_UnidadeConservacao. Confirm current limits with the registry. | 4 |
-| Vegetation | IBGE vegetation types, 2017 | 6 |
-| Land use | IBGE revised land use and cover grid, 2020 | 6 |
+| Vegetation | IBGE vegetation types, 2017. MapBiomas native vegetation classes from zoom 11 | 6 |
+| Land use | IBGE revised land use and cover grid, 2020. MapBiomas all classes from zoom 11 | 6 |
 | Slope and relief | [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). Slope is estimated from neighboring elevation samples with latitude-adjusted spacing. Relief uses hillshading. | All |
+
+[MapBiomas Brasil, Collection 4, 2025](https://brasil.mapbiomas.org/iniciativas-e-produtos/cobertura-e-uso-da-terra/cobertura-10m/cobertura/) covers Brazil at 10 m. The client requests temporary Earth Engine URLs from the public MapBiomas viewer. This viewer interface can change. Verify the legend, year, and class IDs when updating it. An unavailable overlay falls back to the labeled IBGE overview. The vegetation estimate samples two complementary masks on a 20 × 20 grid, skipping holes and ambiguous samples. It requires at least 900 m² of estimated area and 90% valid coverage. Estimates never use the overview.
+
+At zoom 13, drainage, protected areas and national flood polygons use viewport vector queries. A center inside the IBGE municipal outline for Rio de Janeiro (3304557) selects local hydrography, protection, slope and flood products. Rio · IPP forces municipal sources. In Rio, municipal flood polygons, vegetation and land use use the service’s own class colors at zoom 13+. Missing classifications fall back to server-rendered tiles. Vector rendering preserves edges while the original survey scale still limits precision. Raster opacity decreases beyond the reference zoom unless disabled. Parcel masks are drawn at display resolution up to tile zoom 22 using cached parent imagery.
+
+Elevation profiles sample 13 evenly spaced path or perimeter positions. The extrema also include interior samples from a 3 × 3 grid. Rio uses the [2019 municipal LiDAR terrain model](https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Cartografia/Modelo_Digital_de_Terreno__Lidar_2019__escala_1_10_000_/MapServer) at 5 m where available. Other profiles, contours and 3D use Mapzen. Mean absolute grade describes the sampled path. The drainage distance uses mapped lines within 1 km. Missing or oversized queries may leave individual results unavailable.
 
 IBGE images and legends come from [IBGE GeoServer](https://geoservicos.ibge.gov.br/geoserver/web/). Zooming in magnifies the data available at its native resolution. In Rio mode municipal data starts at zoom 9. The [ISMFI grid](https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Estudos/ISMFI_Indice_de_Suscetibilidade_do_Meio_Fisico_a_Inundacoes/MapServer) describes 200 m cells. Neither flood layer resolves risk for an individual property.
 
@@ -324,3 +332,13 @@ Run lint, typecheck, unit tests, browser tests and production build. Test the ex
 A signed-in user can open the Brazil-focused web app in any of the three languages, navigate the map, place and edit points, see connected segments and accurate approximate cumulative distance in meters or kilometers, undo, clear and finish.
 
 Report implemented features, test results, remaining blockers, configuration requirements and any deviations from this README. Do not expand scope without approval.
+
+### Selecting and brushing areas
+
+Automatic selection is hidden in this release (`showAutoSelection` in `src/features/measurement/jobs.ts`). Saved outlines reopen in Área. Pincel and Borracha remain available.
+
+When enabled, choose **Entre vias** and tap inside a road loop. The browser sends a bounded box around the tap to an OpenStreetMap Overpass interpreter. Use a dedicated interpreter via `NEXT_PUBLIC_OVERPASS_URL` for production traffic and follow the [Overpass usage guidance](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html). The default public endpoint is best effort. Results follow mapped road centerlines and tracks. Bridges, tunnels, incomplete responses and open search edges are excluded. If no closed loop is found, zoom out a little and retry.
+
+**Por semelhança** uses a local sample of the active satellite raster without overlay labels. Tap within the field and adjust color tolerance. A region reaching the edge of the sample needs a wider view or a lower tolerance. Shadows, crops and seasonal imagery can affect the outline. Neither tool determines cadastral boundaries.
+
+Use **Pincel** to extend the selected field or **Borracha** to trim an edge or cut out a hole. Each stroke is one undo step. The brush diameter is in screen pixels. Zoom in for finer corrections. Use **Selecionar** to return to normal navigation. The tools preserve one connected outer polygon with optional holes.

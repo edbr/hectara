@@ -117,3 +117,35 @@ test("national overlays default to Brazil and request regional data outside Rio"
   await expect(page.getByText("30°+")).toBeVisible();
   await expect(page.getByText("Could not load the map.")).toHaveCount(0);
 });
+
+test("close zoom compares MapBiomas and vector drainage with context tools",async ({page})=>{
+  await page.addInitScript(()=>sessionStorage.setItem("hectara.view",JSON.stringify({center:[-60,-3],zoom:15})));
+  let imagery=false, streams=false;
+  const errors:string[]=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.route("https://prd.plataforma.mapbiomas.org/**",route=>route.fulfill({
+    headers:{"access-control-allow-origin":"*","access-control-allow-headers":"tenant-id"},
+    json:{url:"https://earthengine.googleapis.com/v1/projects/mapbiomas/maps/test/tiles/{z}/{x}/{y}"}
+  }));
+  await page.route("https://earthengine.googleapis.com/**",route=>{imagery=true;return localTile(route);});
+  await page.route("https://geoservicos.ibge.gov.br/**",route=>{
+    streams=route.request().url().includes("service=WFS");
+    return route.fulfill({headers:{"access-control-allow-origin":"*"},json:{type:"FeatureCollection",features:[]}});
+  });
+  await page.route("https://s3.amazonaws.com/elevation-tiles-prod/**",localTile);
+  await page.goto("/en/app/");
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  await button("Layers").click();
+  await button("Vegetation").click();
+  await expect.poll(()=>imagery).toBe(true);
+  await page.getByLabel("Compare layers").check();
+  await button("Waterways").click();
+  await expect.poll(()=>streams).toBe(true);
+  await expect(page.getByRole("slider",{name:/Opacity/})).toHaveCount(2);
+  await button("Contours").click();
+  await button("3D").click();
+  await expect(page.getByText(/Δ 10 m/)).toBeVisible();
+  await button("3D").click();
+  await button("Contours").click();
+  expect(errors).toEqual([]);
+});

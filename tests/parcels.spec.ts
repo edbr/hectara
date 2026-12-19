@@ -70,3 +70,33 @@ test("quick parcels distinguishes a nearby GeoPAL number from an outline", async
   await expect(page.getByText(/Lot 42 · Block B · PAL 123/)).toBeVisible();
   await expect(page.getByText(/from map center/)).toBeVisible();
 });
+
+test("selecting a complete Rio polygon starts analysis and uses classified vector flood cells",async({page})=>{
+  await mockStyles(page);
+  await page.route(tiles,localTile);
+  await page.addInitScript(()=>sessionStorage.setItem("hectara.view",JSON.stringify({center:[-43.25,-22.95],zoom:18})));
+  const headers={"access-control-allow-origin":"*"};
+  const shape={type:"FeatureCollection",features:[{type:"Feature",properties:{ismfi_corr:55},
+    geometry:{type:"Polygon",coordinates:[[[-43.251,-22.951],[-43.249,-22.951],[-43.249,-22.949],[-43.251,-22.949],[-43.251,-22.951]]]}}]};
+  let flood=false;
+  await page.route("https://prd.plataforma.mapbiomas.org/**",r=>r.abort());
+  await page.route("https://pgeo3.rio.rj.gov.br/**",route=>{
+    const url=route.request().url();
+    if(url.includes("identify"))return route.fulfill({headers,json:{results:[{attributes:{"Classify.Pixel Value":"35"}}]}});
+    if(url.includes("ISMFI") && url.includes("?f=json"))return route.fulfill({headers,json:{drawingInfo:{renderer:{
+      field:"ISMFI_corr",classBreakInfos:[{classMaxValue:60,symbol:{color:[255,255,0,255]}}]}}}});
+    if(url.includes("ISMFI") && url.includes("/1/query"))flood=true;
+    return route.fulfill({headers,json:url.includes("IMOVEIS_TERRITORIAIS")||url.includes("ISMFI")?shape:{type:"FeatureCollection",features:[]}});
+  });
+  await page.goto("/en/app/");
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  await button("Layers").click();
+  await button("Rio de Janeiro").click();
+  await button("Select center parcel · Rio").click();
+  await expect(page.locator("[data-analysis]").getByText("35 m",{exact:true})).toHaveCount(2);
+  await button("Flooding").click();
+  await expect.poll(()=>flood).toBe(true);
+  await expect(page.getByText("Vector",{exact:true})).toBeVisible();
+  await button("Deselect parcel · RIO").click();
+  await expect(page.locator("[data-analysis]")).toHaveCount(0);
+});

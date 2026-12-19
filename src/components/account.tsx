@@ -24,6 +24,15 @@ export function Account({locale,compact=false}:{locale:Locale;compact?:boolean})
 
 export function AccountScreen({locale}:{locale:Locale;mode:"sign-in"|"sign-up"}){
   const t=copy[locale];
+  const [localLogin,setLocalLogin]=useState(false);
+  const shortcut="/api/billing/"+locale+"/local-owner";
+  useEffect(()=>{
+    if(!["localhost","127.0.0.1"].includes(location.hostname)) return;
+    const controller=new AbortController();
+    fetch(shortcut,{cache:"no-store",signal:controller.signal})
+      .then(response=>setLocalLogin(response.status===204)).catch(()=>{});
+    return ()=>controller.abort();
+  },[shortcut]);
   const [token,setToken]=useState("");
   const [state,setState]=useState("help");
   useEffect(()=>{
@@ -61,6 +70,11 @@ export function AccountScreen({locale}:{locale:Locale;mode:"sign-in"|"sign-up"})
         </label>
         <button disabled={state==="loading"} className={button+" w-full"}>{t.send}</button>
         <a href={`/${locale}/plans/`} className="mt-5 block text-center text-sm underline">{t.plans}</a>
+      </form>}
+      {localLogin && !token && <form method="post" action={shortcut} className="mt-5 border-t pt-4">
+        <button className="min-h-12 w-full rounded-xl border border-[#31534b] font-medium text-[#31534b] hover:bg-[#edf5ee]">
+          {locale==="pt-br"?"Entrar como proprietário · Local":locale==="es"?"Entrar como propietario · Local":"Sign in as owner · Local"}
+        </button>
       </form>}
     </section>
     <a className="py-3 font-medium" href={`/${locale}/`}>← {t.back}</a>

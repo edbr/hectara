@@ -16,6 +16,7 @@ export type State = Measurement & Shape & {
 };
 export const initial: State = { status: "drawing", vertices: [], holes: [], history: [], future: [] };
 export type Action =
+  | { type: "outline"; shape: Shape }
   | { type: "add"; vertex: Vertex }
   | { type: "move"; id: string; coordinate: Coordinate }
   | { type: "cut"; ring: Vertex[] }
@@ -64,6 +65,11 @@ export function reduce(state: State, action: Action): State {
   if (action.type === "restore") return action.state;
   if (action.type === "clear") return initial;
   if (action.type === "edit") return { ...state, status: "drawing", closed:undefined };
+  if(action.type==="outline"){
+    const {vertices:outer,holes}=action.shape;
+    if(!validVertices(outer) || !holes.every(validVertices) || !netArea(outer,holes))return state;
+    return {...initial,...action.shape,history:[...history.slice(-99),{vertices,holes:state.holes}]};
+  }
   if (state.status === "completed") return state;
   const shape = {vertices, holes:state.holes};
   function commit(next:Shape, prior=shape):State {

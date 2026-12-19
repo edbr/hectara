@@ -1,13 +1,16 @@
 import { gravelVolume } from "./gravel";
 import type { Locale } from "@/i18n/locales";
 
-export const measures = ["area","distance","marker","circle"] as const;
+export const measures = ["area","distance","marker","circle","roads","similar"] as const;
+export const showAutoSelection = false;
+export const visibleMeasures = measures.filter(tool => showAutoSelection || (tool !== "roads" && tool !== "similar"));
 export const jobs = ["gravel","fill","sand","mulch","sealcoat","lights","pasture","fence","clearing","hydroseed","mowing"] as const;
 export type Job = typeof jobs[number];
 export type Tool = Job | typeof measures[number];
 export type Text = readonly [string,string,string];
 export const translate = (locale:Locale, words:Text) => words[locale==="pt-br" ? 0 : locale==="en" ? 1 : 2];
 export const names = {
+  roads:["Entre vias","Between roads","Entre vías"], similar:["Por semelhança","Similar imagery","Por similitud"],
   distance:["Distância","Distance","Distancia"], area:["Área","Area","Área"],
   marker:["Marcador","Marker","Marcador"], circle:["Círculo","Circle","Círculo"],
   gravel:["Brita","Gravel","Grava"], fill:["Aterro","Fill dirt","Relleno"], sand:["Areia","Sand","Arena"],

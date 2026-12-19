@@ -169,3 +169,31 @@ it("invalidates undelivered links and logs only the Resend status and error code
     expect(sql.prepare("SELECT count(*) AS total FROM credentials").get()?.total).toBe(0);
   } finally {log.mockRestore();}
 });
+
+it("isolates the opt-in loopback owner shortcut from production and billing",async()=>{
+  const {env,api,request}=fixture();
+  const base="http://localhost:3001";
+  const path="/api/billing/en/local-owner";
+  const local=(url:string,method="GET",cookie="",source=base)=>worker.fetch(new Request(base+url,{
+    method,headers:{Origin:source,Cookie:cookie}
+  }),env);
+  env.OWNER_EMAIL="owner@example.org";
+  expect((await local(path,"POST")).status).toBe(404);
+  env.LOCAL_OWNER_LOGIN="1";
+  expect((await request(path,{})).status).toBe(404);
+  expect((await local(path,"POST","",origin)).status).toBe(403);
+  expect((await local(path)).status).toBe(204);
+  const login=await local(path,"POST");
+  expect(login.status).toBe(303);
+  const cookie=login.headers.get("set-cookie")!.split(";")[0];
+  expect(await (await local("/en/app/","GET",cookie)).text()).toBe("asset");
+  expect(await (await local("/api/billing/en/status","GET",cookie)).json()).toMatchObject({owner:true,paid:false});
+  expect((await request("/api/billing/en/status",undefined,cookie)).status).toBe(401);
+  expect((await local("/api/billing/en/portal","POST",cookie)).headers.get("location")).toContain("sign-in");
+  delete env.LOCAL_OWNER_LOGIN;
+  expect((await local("/api/billing/en/status","GET",cookie)).status).toBe(401);
+  env.LOCAL_OWNER_LOGIN="1";
+  await local("/api/billing/en/logout","POST",cookie);
+  expect((await local("/api/billing/en/status","GET",cookie)).status).toBe(401);
+  expect(api).not.toHaveBeenCalled();
+});

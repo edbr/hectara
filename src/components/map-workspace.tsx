@@ -5,16 +5,18 @@ import { useEffect, useRef, useState, useReducer, useMemo } from "react";
 import type { Map as MapLibreMap, GeoJSONSource } from "maplibre-gl";
 import { Layers, LocateFixed, Minus, Plus } from "lucide-react";
 import { slopeTile } from "@/features/boundaries/national";
+import { maskedTile } from "@/features/boundaries/detail";
 import { BoundaryLayers } from "./boundary-layers";
-import { hybridLayerIds, roadLayerIds, showRoads } from "@/features/roads";
+import { buildingSource, installFootprints, hybridLayerIds, roadLayerIds, showRoads } from "@/features/roads";
 import { satellite, streetStyle } from "@/config/basemaps";
 import { clampBrazil, inBrazil, maskOutsideBrazil } from "@/config/brazil";
 import { brazilZoom, country } from "@/config/countries";
 import { distance } from "@turf/distance";
+import { SmartTools } from "./smart-tools";
 import { DrawingTools } from "./drawing-tools";
 import { circleStats, outerPerimeter } from "@/features/measurement/selection";
 import { netArea } from "@/features/measurement/gravel";
-import { isArea, jobs, measures, type Tool } from "@/features/measurement/jobs";
+import { isArea, jobs, visibleMeasures, type Tool } from "@/features/measurement/jobs";
 import { circleGeometry, geometry, installLayers, sourceId } from "@/features/measurement/layers";
 import { bindDrawing } from "@/features/measurement/interactions";
 import { initial, measure, reduce, restore, validCoordinate, type Measurement, type Coordinate, type Action } from "@/features/measurement/model";
@@ -56,6 +58,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
   const state = tool==="marker" ? markers : tool==="circle" ? circle : path;
   const dispatch = tool==="marker" ? changeMarkers : tool==="circle" ? changeCircle : changePath;
   const polygon = isArea(tool);
+  const smart=tool==="roads" || tool==="similar";
   const [unit, setUnit] = useState<UnitPreference>(country.defaultUnit);
   const [storageError, setStorageError] = useState(false);
   const [restored, setRestored] = useState(false);
@@ -80,10 +83,22 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
       return pins;
     }
     const holes = preview ? [...state.holes,draft.vertices] : state.holes;
-    const collection = geometry(state.vertices,polygon ? [] : labels,polygon && area>0,holes,polygon,!!state.closed && !polygon);
+    const sides=polygon && !smart && state.vertices.length<80 && area>0 ? measure(state.vertices,true).segmentsMeters.map(m=>formatDistance(m,tags[locale],unit)) : [];
+    const collection = geometry(state.vertices,polygon ? sides : labels,polygon && area>0,holes,polygon,!!state.closed && !polygon);
+    if(smart || state.vertices.length>100 && polygon) collection.features=collection.features.filter(f=>f.geometry.type!=="Point");
     if (cutting) collection.features.push(...geometry(draft.vertices,[],false,[],true).features);
     return collection;
-  },[state.vertices,state.holes,state.closed,labels,polygon,tool,result.totalMeters,area,preview,cutting,draft.vertices]);
+  },[state.vertices,state.holes,state.closed,labels,polygon,tool,result.totalMeters,area,preview,cutting,draft.vertices,locale,unit,smart]);
+
+  const selection = useMemo(() => {
+    if(cutting || walking || state.beforeDrag) return {parcel:null,path:[]};
+    const shape=data.features.find(f=>f.geometry.type==="Polygon")?.geometry;
+    const points=tool==="marker" ? [] : state.vertices.map(v=>v.coordinate);
+    if(state.closed && points.length>=3) points.push(points[0]);
+    const parcel:GeoJSON.Polygon|null=shape?.type==="Polygon" ? shape :
+      state.closed && points.length>=4 ? {type:"Polygon",coordinates:[points]} : null;
+    return {parcel,path:parcel?.coordinates[0] ?? points};
+  },[data,state.vertices,state.closed,tool,cutting,walking,state.beforeDrag]);
 
   function toggleCut() {
     draw({type:"clear"});
@@ -136,7 +151,8 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
         changeCircle({type:"restore",state:restore(JSON.parse(sessionStorage.getItem("hectara.circle") ?? "null"))});
         changeMarkers({type:"restore",state:restore(JSON.parse(sessionStorage.getItem("hectara.marker") ?? "null"))});
         const mode = sessionStorage.getItem("hectara.tool") as Tool;
-        if ([...jobs,...measures].includes(mode)) setTool(mode);
+        if ([...jobs,...visibleMeasures].includes(mode)) setTool(mode);
+        else if (mode==="roads" || mode==="similar") setTool("area");
         else if (saved.holes.length) setTool("gravel");
       } catch {
         setStorageError(true);
@@ -148,7 +164,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
   }, []);
 
   useEffect(() => {
-    active.current = restored && phase === "ready" && !walking ? (cutting ? draft : state) : null;
+    active.current = restored && phase === "ready" && !walking && (!smart || cutting) ? (cutting ? draft : state) : null;
     edit.current = action=>{
       if (action.type==="close") {
         if (separate) return;
@@ -166,7 +182,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
           (action.type==="move" && !inBrazil(action.coordinate))) return;
       (cutting ? draw : dispatch)(action);
     };
-  }, [state,restored,phase,walking,cutting,draft,tool,dispatch,separate,preview,polygon,area]);
+  }, [state,restored,phase,walking,cutting,draft,tool,dispatch,separate,preview,polygon,area,smart]);
 
   useEffect(() => {
     if (!restored || state.beforeDrag) return;
@@ -199,6 +215,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
       if (!street) return setPhase("missing");
       const [gl, { Protocol }] = await Promise.all([import("maplibre-gl"), import("pmtiles")]);
       if (disposed || !container.current) return;
+      gl.addProtocol("landmask",maskedTile);
       gl.addProtocol("slope",slopeTile);
       gl.addProtocol("pmtiles", new Protocol().tile);
       const nationalZoom = brazilZoom(container.current.clientWidth,container.current.clientHeight);
@@ -278,14 +295,26 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
         }
       }
       let satelliteActive = false;
+      let streetBuildings:ReturnType<typeof buildingSource>;
       try {
         roadPreference.current = localStorage.getItem("hectara.roads") === "true";
       } catch { /* Keep the in-memory preference. */ }
       instance.on("style.load", () => {
-        const layers = instance.getStyle().layers;
+        const style = instance.getStyle();
+        const layers = style.layers;
+        if (!satelliteActive) streetBuildings = buildingSource(style);
+        const outlines = installFootprints(instance, streetBuildings, satelliteActive);
+        if (satelliteActive) {
+          for (const layer of layers) {
+            if (layer.type !== "raster") continue;
+            instance.setPaintProperty(layer.id,"raster-resampling","linear");
+            if (layer.paint?.["raster-contrast"] == null)
+              instance.setPaintProperty(layer.id,"raster-contrast",["interpolate",["linear"],["zoom"],16,0,20,0.11]);
+          }
+        }
         const supported = satelliteActive && roadLayerIds(layers).length > 0;
         if (satelliteActive) setHybridUnavailable(!supported);
-        const ids = supported ? hybridLayerIds(layers) : [];
+        const ids = supported ? [...hybridLayerIds(layers), ...outlines] : [];
         setRoadLayers(ids);
         const visible = directHybrid.current || roadPreference.current;
         setRoads(visible);
@@ -462,17 +491,23 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
       )}
     </section>
     <MeasurementPanel busy={walking || cutting} tools={
-      <DrawingTools disableWalk={separate} locale={locale} ready={phase==="ready"} state={cutting ? draft : state}
+      <DrawingTools disableWalk={separate || smart} locale={locale} ready={phase==="ready"} state={cutting ? draft : state}
         dispatch={cutting ? draw : dispatch} cutting={cutting} canCut={area>0} toggleCut={toggleCut}
         valid={preview>0} apply={() => { dispatch({type:"cut",ring:draft.vertices}); toggleCut(); }}
         clear={() => (cutting ? draw : dispatch)({type:"clear"})}
         walking={walking} accuracy={accuracy} toggleWalk={() => {
           setLocation(null); setAccuracy(null); setWalking(!walking);
         }} />
-    } tool={tool} setTool={setTool} meters={result.totalMeters} area={preview || area} locale={locale} state={state} dispatch={dispatch} labels={labels}
+    } tool={tool} setTool={value=>{
+      if(value==="similar" && !imagery && satellite && phase==="ready")changeStyle.current(true);
+      if((value==="roads" || value==="similar") && path.status==="completed")changePath({type:"edit"});
+      setTool(value);
+    }} meters={result.totalMeters} area={preview || area} locale={locale} state={state} dispatch={dispatch} labels={labels}
       total={formatDistance(result.totalMeters, tags[locale], unit)} onUnit={setUnit} storageError={storageError}
     >
-      <BoundaryLayers map={map} ready={phase === "ready"} zoom={zoom} locale={locale} />
+      {(smart || (tool==="area" && area>0)) && !cutting && !walking && phase==="ready" && state.status==="drawing" &&
+        <SmartTools key={tool} map={map} locale={locale} mode={tool} imagery={imagery} state={state} dispatch={dispatch} area={area}/>}
+      <BoundaryLayers selection={selection} map={map} ready={phase === "ready"} zoom={zoom} locale={locale} />
     </MeasurementPanel>
     </>
   );

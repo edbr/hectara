@@ -26,7 +26,7 @@ export function geometry(vertices: Vertex[], labels: string[], close = false, ho
     labels.forEach((text, i) => {
       const center = midpoint(vertices[i].coordinate, vertices[(i + 1) % vertices.length].coordinate);
       if (center) features.push({
-        type: "Feature", properties: { kind: "segment", text },
+        type: "Feature", properties: { kind: selecting ? "side" : "segment", text },
         geometry: { type: "Point", coordinates: center },
       });
     });
@@ -36,10 +36,10 @@ export function geometry(vertices: Vertex[], labels: string[], close = false, ho
 
 export function installLayers(map: MapLibreMap, data: GeoJSON.FeatureCollection) {
   const source = sourceId;
-  map.addSource(source, { type: "geojson", data });
+  map.addSource(source, { type: "geojson", data, maxzoom:22, tolerance:0 });
   map.addLayer({
     id: "hectara-area", type: "fill", source, filter: ["==", "$type", "Polygon"],
-    paint: { "fill-color": selection.fill, "fill-opacity": selection.opacity },
+    paint: { "fill-color": selection.fill, "fill-opacity": ["interpolate",["linear"],["zoom"],16,selection.opacity,20,0.12] },
   });
   for (const [id, width, color, opacity] of [
     ["outline", 5, selection.handle, 0.4],
@@ -63,10 +63,10 @@ export function installLayers(map: MapLibreMap, data: GeoJSON.FeatureCollection)
     id:"hectara-handles",type:"circle",source,filter:["==","kind","handle"],
     paint:{"circle-color":selection.handle,"circle-radius":5.5,"circle-stroke-color":selection.rim,"circle-stroke-width":2.5},
   });
-  for (const kind of ["segment", "vertex"]) {
+  for (const kind of ["segment", "side", "vertex"]) {
     const vertex = kind === "vertex";
     map.addLayer({
-      id: "hectara-" + kind, type: "symbol", source, filter: ["==", "kind", kind],
+      id: "hectara-" + kind, type: "symbol", source, minzoom:kind==="side"?17:0, filter: ["==", "kind", kind],
       layout: {
         "text-field": ["get", "text"], "text-size": 13, "text-padding": 9,
         "text-allow-overlap": vertex, "text-offset": vertex ? [0, 0] : [0, -1.1],

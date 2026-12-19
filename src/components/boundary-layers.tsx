@@ -7,10 +7,13 @@ import { messages, type Locale } from "@/i18n/locales";
 import { watchParcels, type NearbyLot, type ParcelStatus } from "@/features/rio-parcels";
 import { watchSigef, type SigefStatus } from "@/features/boundaries/sigef";
 import { archiveLayers, cityCoverage, colors, installArchive, type Overlay } from "@/features/boundaries/tiles";
+import { parcelAt } from "@/features/boundaries/vectors";
+import { translate } from "@/features/measurement/jobs";
 import { LandLayers } from "./land-layers";
 import { Button } from "./ui/button";
 
 type Props = {
+  selection: {parcel:GeoJSON.Polygon|null;path:GeoJSON.Position[]};
   locale: Locale;
   ready: boolean;
   map: RefObject<MapLibreMap | null>;
@@ -89,6 +92,37 @@ export function BoundaryLayers(props: Props) {
   const [open,setOpen] = useState(false);
   const rio = selected.includes("rio");
   const sp = selected.includes("saopaulo");
+  const [picked,setPicked]=useState<{source:Overlay;previous:Props["selection"];shape:Props["selection"]}>();
+  const [miss,setMiss]=useState(false);
+  const choice=picked && selected.includes(picked.source) && picked.previous===props.selection ? picked : undefined;
+  async function pick(source:"rio"|"sigef"){
+    const m=map.current;
+    const layer=m?.getSource<import("maplibre-gl").GeoJSONSource>("boundary-"+source);
+    if(!layer || !m)return;
+    const point=m.getCenter().toArray();
+    try{
+      const parcel=parcelAt(await layer.getData(),point);
+      if(parcel){
+        setPicked({source,previous:props.selection,shape:{parcel,path:parcel.coordinates[0]}});
+        setMiss(false);
+        setOpen(true);
+        return;
+      }
+    }catch{/* Source unavailable while changing map style. */}
+    setMiss(true);
+  }
+  useEffect(()=>{
+    const m=map.current;
+    const parcel=choice?.shape.parcel;
+    if(!ready || !parcel || !m)return;
+    const id="boundary-picked";
+    m.addSource(id,{type:"geojson",data:{type:"Feature",properties:{},geometry:parcel},maxzoom:20,tolerance:0});
+    m.addLayer({id,type:"line",source:id,paint:{"line-color":"#ffffff","line-width":4,"line-dasharray":[3,1]}},"hectara-outline");
+    return ()=>{
+      if(m.style && m.getLayer(id))m.removeLayer(id);
+      if(m.style && m.getSource(id))m.removeSource(id);
+    };
+  },[choice,ready,map]);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       try {
@@ -137,10 +171,14 @@ export function BoundaryLayers(props: Props) {
   }
   function toggle(name:Overlay) {
     if (name === "saopaulo") setSpError(false);
+    if(picked?.source===name)setPicked(undefined);
+    setMiss(false);
     save(selected.includes(name) ? selected.filter(k => k !== name) : [...selected,name]);
   }
   function urban() {
     setSpError(false);
+    if(picked?.source==="rio")setPicked(undefined);
+    setMiss(false);
     save(rio || sp ? selected.filter(k => k !== "rio" && k !== "saopaulo") : [...selected,"rio","saopaulo"]);
   }
   const spHere = sp && inSP && props.zoom >= 14;
@@ -174,8 +212,19 @@ export function BoundaryLayers(props: Props) {
             center:[-43.18358,-22.95575],zoom:18,duration:650,
           })}>{t.rioExample}</Button>}
       </div>}
+      {ready && <div className="text-xs">
+        {(["rio","sigef"] as const).map(source=>selected.includes(source) &&
+          (source==="rio"?["lotsReady","partialResponse"].includes(rioStatus):props.zoom>=12) &&
+          <Button key={source} className="w-full border-t text-xs" onClick={()=>pick(source)}>
+            {translate(locale,["Selecionar lote central","Select center parcel","Seleccionar lote central"])} · {source==="rio"?"Rio":"SIGEF"}
+          </Button>)}
+        {miss && <p role="status" className="p-2">{translate(locale,["Centralize um único lote com contorno completo.","Center one parcel with a complete outline.","Centra un lote con contorno completo."])}</p>}
+        {choice && <Button className="w-full text-xs underline" onClick={()=>{setPicked(undefined);setMiss(false);}}>
+          {translate(locale,["Remover seleção","Deselect parcel","Quitar selección"])} · {choice.source.toUpperCase()}
+        </Button>}
+      </div>}
       <div id="boundary-options" hidden={!open} className="divide-y px-2 pb-2">
-        <LandLayers {...props} />
+        <LandLayers open={open} {...props} selection={choice?.shape??props.selection} />
         {keys.map(name => <Layer key={name} {...props} name={name} rioStatus={rioStatus} spError={setSpError}
           enabled={selected.includes(name)} toggle={() => toggle(name)} />)}
         <p className="p-2 text-xs leading-5 text-muted-foreground">{t.partial}</p>

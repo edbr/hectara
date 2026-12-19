@@ -13,6 +13,7 @@ export interface Env {
   STRIPE_SECRET_KEY:string;
   STRIPE_WEBHOOK_SECRET?:string;
   OWNER_EMAIL?:string;
+  LOCAL_OWNER_LOGIN?:string;
   EMAIL_FROM:string;
   RESEND_API_KEY:string;
   ASSETS:{fetch(request:Request):Promise<Response>};
@@ -79,13 +80,22 @@ export async function authenticate(db:DB,token:string){
   if (!row) return null;
   return cookie+"="+await issue(db,row.account,"session",lifetime)+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age="+lifetime;
 }
-export async function session(request:Request,db:DB,logout=false){
+export async function localSession(db:DB,account:string){
+  const seconds=8*3600;
+  return cookie+"="+await issue(db,account,"development",seconds)+"; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age="+seconds;
+}
+export async function session(request:Request,db:DB,logout=false,localAccount?:string){
   const token=request.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-hectara=([a-f0-9-]{72})(?:;|$)/)?.[1];
   if (!token) return null;
   const key=await digest(token);
   if(logout){
-    await db.prepare("DELETE FROM credentials WHERE digest=? AND kind='session'").bind(key).run();
+    await db.prepare("DELETE FROM credentials WHERE digest=? AND kind IN ('session','development')").bind(key).run();
     return null;
+  }
+  if(localAccount){
+    const dev=await db.prepare("SELECT account FROM credentials WHERE digest=? AND kind='development' AND account=? AND expires>?")
+      .bind(key,localAccount,now()).first<{account:string}>();
+    if(dev) return {...dev,development:true};
   }
   return db.prepare("SELECT account FROM credentials WHERE digest=? AND kind='session' AND expires>?").bind(key,now()).first<{account:string}>();
 }

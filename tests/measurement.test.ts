@@ -42,3 +42,10 @@ test("one undo per drag, cancel, finish, edit and clear",()=>{
   expect(reduce(done,{type:"edit"})).toEqual(two);
   expect(reduce(done,{type:"clear"})).toBe(initial);
 });
+
+test("area side labels include the closing edge and remain separate from distance labels",()=>{
+  const data=geometry(three.vertices,["ab","bc","ca"],true);
+  const sides=data.features.filter(f=>f.properties?.kind==="side");
+  expect(sides.map(f=>f.properties?.text)).toEqual(["ab","bc","ca"]);
+  expect(sides[2].geometry).toEqual({type:"Point",coordinates:midpoint(c.coordinate,a.coordinate)});
+});
