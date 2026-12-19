@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Brush, Eraser, MousePointer2 } from "lucide-react";
+import { Brush, Eraser, Spline } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import type { Locale } from "@/i18n/locales";
 import { translate, type Text } from "@/features/measurement/jobs";
@@ -84,7 +84,7 @@ export function EditButtons({
 }) {
   const tr = (t: Text) => translate(locale, t);
   const controls = [
-    ["select", MousePointer2, ["Selecionar", "Select", "Seleccionar"]],
+    ["select", Spline, ["Editar pontos", "Edit points", "Editar puntos"]],
     ["paint", Brush, ["Pincel", "Brush", "Pincel"]],
     ["erase", Eraser, ["Borracha", "Erase", "Borrador"]],
   ] as const;
@@ -92,22 +92,22 @@ export function EditButtons({
     <>
       {host &&
         createPortal(
-          <div className="order-[-1] grid gap-0.5 rounded-2xl border bg-white/95 p-1 backdrop-blur">
+          <>
             {controls.map(([id, Icon, label]) => (
               <Button
                 key={id}
                 aria-label={tr(label)}
                 title={tr(label)}
-                className="flex-col rounded-xl px-1 text-[0px] md:text-[11px] aria-pressed:bg-primary aria-pressed:text-white disabled:opacity-40"
+                className="flex-col gap-0.5 rounded-xl px-0.5 py-1 text-[10px] leading-3 md:text-[11px] aria-pressed:bg-primary aria-pressed:text-white disabled:opacity-40"
                 aria-pressed={active === id}
                 disabled={!onChange || (id !== "select" && !canPaint)}
                 onClick={() => onChange?.(id)}
               >
                 <Icon size={19} />
-                {tr(label)}
+                {id==="select" ? <><span className="md:hidden">{tr(["Pontos","Points","Puntos"])}</span><span className="hidden md:inline">{tr(label)}</span></> : tr(label)}
               </Button>
             ))}
-          </div>,
+          </>,
           host,
         )}
     </>
@@ -170,9 +170,9 @@ export function SmartTools({ host, map, locale, mode, imagery, state, dispatch, 
   const instruction =
     active && active !== "select"
       ? tr([
-          "Arraste sobre o mapa. Use Selecionar para voltar a navegar.",
-          "Drag on the map. Choose Select to pan again.",
-          "Arrastra en el mapa. Usa Seleccionar para navegar.",
+          "Arraste sobre o mapa. Use Editar pontos para voltar a navegar.",
+          "Drag on the map. Choose Edit points to pan again.",
+          "Arrastra en el mapa. Usa Editar puntos para navegar.",
         ])
       : finished
         ? tr([

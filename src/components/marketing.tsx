@@ -25,6 +25,7 @@ import { Preferences } from "./preferences";
 import { Account } from "./account";
 import { AddressStart } from "./address-start";
 import { EstimatePreview } from "./estimate-preview";
+import { ValuePreview } from "./value-preview";
 
 const copy = {
   "pt-br": {
@@ -359,16 +360,17 @@ export function Marketing({ locale }: { locale: Locale }) {
         <div id="estimate" className="enter">
           <EstimatePreview locale={locale} plansLabel={t.plans} example={example} />
         </div>
+        <ValuePreview locale={locale} area={area} />
         <section className="shell blockSection addressBlock enter">
           <div>
-            <p className="eyebrow">03 / GPS · BR</p>
+            <p className="eyebrow">04 / GPS · BR</p>
             <h2>{tr(["Encontre seu terreno.", "Find your land.", "Encuentra tu terreno."])}</h2>
             <p>{t.features[1][1]}</p>
           </div>
           <AddressStart locale={locale} />
         </section>
         <section className="shell blockSection enter" id="pricing">
-          <p className="eyebrow">04 / {links[2][1]}</p>
+          <p className="eyebrow">05 / {links[2][1]}</p>
           <h2>
             {tr(["Um plano para cada projeto.", "Access for every project.", "Un plan para cada proyecto."])}
           </h2>

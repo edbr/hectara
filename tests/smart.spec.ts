@@ -105,7 +105,7 @@ if (!showAutoSelection) {
     await button(page, "Brush").click();
     await brush.click();
     await expect(result).toHaveText(original);
-    await button(page, "Select").click();
+    await button(page, "Edit points").click();
     await button(page, "Layers").click();
     await expect(page.locator("[data-analysis]")).toBeVisible();
   });
@@ -154,7 +154,7 @@ test("finished gravel outlines can be edited with the eraser", async ({ page }) 
   }
   await button(page, "Finish").click();
   const toolbar = page.getByRole("group", { name: "Map tools" });
-  for (const name of ["Select", "Brush", "Erase"]) {
+  for (const name of ["Edit points", "Brush", "Erase"]) {
     await expect(toolbar.getByRole("button", { name, exact: true })).toBeVisible();
   }
   await expect(toolbar.getByText("Choose a tool to edit the area.")).toBeVisible();
@@ -165,7 +165,7 @@ test("finished gravel outlines can be edited with the eraser", async ({ page }) 
   await expect(toolbar.getByRole("slider", { name: /Diameter/ })).toBeVisible();
   await page.locator("[data-brush]").click({ position: { x: 280, y: 310 } });
   await expect(area).not.toHaveText(before);
-  await button(page, "Select").click();
+  await button(page, "Edit points").click();
   await expect(page.locator("[data-brush]")).toHaveCount(0);
   await button(page, "Undo").click();
   await expect(area).toHaveText(before);
@@ -174,16 +174,30 @@ test("finished gravel outlines can be edited with the eraser", async ({ page }) 
 test("edit tools stay on the map before drawing and after clearing", async ({page})=>{
   const rail=page.getByRole("group",{name:"Map tools"});
   const edit=(name:string)=>rail.getByRole("button",{name,exact:true});
-  await expect(edit("Select")).toBeVisible();
+  await expect(edit("Edit points")).toBeVisible();
   await expect(edit("Brush")).toBeDisabled();
   await expect(edit("Erase")).toBeDisabled();
-  await edit("Select").click();
+  await edit("Edit points").click();
   for(const [x,y] of [[150,240],[400,240],[400,420]])
     await page.locator("canvas").click({position:{x,y}});
   await expect(edit("Brush")).toBeEnabled();
   await expect(edit("Erase")).toBeEnabled();
   await edit("Clear").click();
-  await expect(edit("Select")).toBeVisible();
+  await expect(edit("Edit points")).toBeVisible();
   await expect(edit("Brush")).toBeDisabled();
   await expect(edit("Erase")).toBeDisabled();
+});
+
+test("mobile parcel selection switches directly to point editing",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const tools=page.getByRole("group",{name:"Selection and editing"});
+  const parcel=tools.getByRole("button",{name:"Parcel",exact:true});
+  const points=tools.getByRole("button",{name:"Edit points"});
+  await parcel.click();
+  await expect(parcel).toHaveAttribute("aria-pressed","true");
+  await expect(points).toContainText("Points");
+  await points.click();
+  await expect(points).toHaveAttribute("aria-pressed","true");
+  await expect(parcel).toHaveAttribute("aria-pressed","false");
+  await expect(tools.getByRole("button",{name:"Brush"})).toBeDisabled();
 });

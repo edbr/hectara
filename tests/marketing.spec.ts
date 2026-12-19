@@ -23,6 +23,18 @@ for (const width of [390, 1440])
     await expect(page.locator("#estimate output").last()).toContainText("9.000,00");
     await page.getByLabel("Preço (R$/m³)").fill("120");
     await expect(page.locator("#estimate output").last()).toContainText("6.000,00");
+    const valuation = page.locator("#valuation");
+    await valuation.getByLabel("Município de exemplo").selectOption("5300108");
+    await valuation.getByLabel("Área (ha)").fill("1,5");
+    const value = valuation.locator("output");
+    await expect(value).toContainText("67.133,18");
+    await valuation.getByRole("button",{name:"Terra nua"}).click();
+    await expect(value).toContainText("51.621,75");
+    await valuation.getByRole("button",{name:/Usar área do mapa/}).click();
+    const linked = await value.innerText();
+    await grip.press("ArrowRight");
+    await expect(value).not.toHaveText(linked);
+    expect(await valuation.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy();
     await page.locator("summary").first().click();
     await expect(page.locator("details[open]")).toHaveCount(1);
   });

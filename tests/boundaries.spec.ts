@@ -164,7 +164,12 @@ test("tap inside SIGEF selects the full source polygon with its cutout", async (
   await page.goto("/en/app/");
   const button=(name:string)=>page.getByRole("button",{name,exact:true});
   const toolbar=page.getByRole("group",{name:"Map tools"});
-  await toolbar.getByRole("button",{name:"Select SIGEF parcel"}).click();
+  const group=toolbar.getByRole("group",{name:"Selection and editing"});
+  const parcel=group.getByRole("button",{name:"Parcel",exact:true});
+  await expect(parcel).toHaveAttribute("title",/SIGEF/);
+  await expect(group.getByRole("button")).toHaveCount(4);
+  await parcel.click();
+  await expect(parcel).toHaveAttribute("aria-pressed","true");
   await expect(button("Layers")).toHaveAttribute("aria-expanded","false");
   await expect(page.getByRole("status").filter({hasText:"SIGEF parcels in view."})).toBeVisible();
   await page.locator("canvas").click();

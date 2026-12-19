@@ -778,3 +778,45 @@
     animation: none !important;
   }
 }
+
+.market .valuePreview {
+  display:grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap:clamp(32px,6vw,96px);
+  align-items:center;
+  border-bottom:1px solid var(--line);
+}
+.valueCard {
+  min-width:0;
+  padding:clamp(20px,3vw,36px);
+  border-radius:24px;
+  border:1px solid #cffc7938;
+  background:radial-gradient(ellipse at top right,#35462b,transparent 68%),#131f19;
+  box-shadow:0 20px 48px #0002;
+}
+.valueCard output {
+  display:block;
+  margin:24px 0 6px;
+  font-size:clamp(28px,3.2vw,46px);
+  font-weight:550;
+  letter-spacing:-.045em;
+  color:var(--lime);
+  overflow-wrap:anywhere;
+  line-height:1.15;
+}
+.valueCard label {min-width:0;font-size:13px;color:var(--dim)}
+.valueCard :is(input,select) {
+  width:100%;
+  min-height:46px;
+  margin-top:7px;
+  padding:0 10px;
+  border:1px solid #80968a;
+  border-radius:10px;
+  background:#0b1411;
+  color:white;
+  color-scheme:dark;
+  font-size:16px;
+}
+@media(max-width:800px){
+  .market .valuePreview {grid-template-columns:minmax(0,1fr)}
+}

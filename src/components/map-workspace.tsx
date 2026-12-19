@@ -41,6 +41,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
   const container = useRef<HTMLDivElement>(null);
   const [valuation,setValuation]=useState<{shape:ReturnType<typeof areaShape>;code:string}>();
   const [pickSigef,setPickSigef] = useState(false);
+  const [editToolbar,setEditToolbar] = useState<HTMLDivElement|null>(null);
   const [toolbar,setToolbar] = useState<HTMLDivElement|null>(null);
   const map = useRef<MapLibreMap | null>(null);
   const pin = useRef<import("maplibre-gl").Marker | null>(null);
@@ -487,11 +488,19 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
       )}
       <div role="group" aria-label={locale==="pt-br"?"Ferramentas do mapa":locale==="en"?"Map tools":"Herramientas del mapa"}
         className="pointer-events-none absolute left-3 top-[68px] bottom-2 z-10">
-        <div ref={setToolbar} className="pointer-events-auto flex max-h-full flex-col gap-1.5 overflow-y-auto overscroll-contain rounded-2xl shadow-lg [scrollbar-width:none] [&>*]:shrink-0" />
+        <div ref={setToolbar} className="pointer-events-auto flex max-h-full flex-col gap-1.5 overflow-y-auto overscroll-contain rounded-2xl shadow-lg [scrollbar-width:none] [&>*]:shrink-0">
+          <div ref={setEditToolbar} role="group"
+            aria-label={locale==="pt-br"?"Seleção e edição":locale==="en"?"Selection and editing":"Selección y edición"}
+            className="order-first grid gap-0.5 rounded-2xl border bg-white/95 p-1 backdrop-blur [&>button]:w-14 md:[&>button]:w-[68px]"/>
+        </div>
         {!pickSigef && (smart ? state.status==="drawing" : polygon && area>0) && !cutting && !walking && phase==="ready" ?
-          <SmartTools host={toolbar} key={tool} map={map} locale={locale} mode={smart ? tool : "area"} imagery={imagery} state={state} dispatch={dispatch} area={area}/> :
-          <EditButtons host={toolbar} locale={locale} active={polygon && !pickSigef ? "select" : null}
-            onChange={phase==="ready" && !walking && !cutting && !pickSigef ? ()=>setTool("area") : undefined}/>}
+          <SmartTools host={editToolbar} key={tool} map={map} locale={locale} mode={smart ? tool : "area"} imagery={imagery} state={state} dispatch={dispatch} area={area}/> :
+          <EditButtons host={editToolbar} locale={locale} active={polygon && !pickSigef ? "select" : null}
+            onChange={phase==="ready" && !walking && !cutting ? ()=>{
+              setPickSigef(false);
+              if(!polygon || smart)setTool("area");
+              if(path.status==="completed")changePath({type:"edit"});
+            } : undefined}/>}
       </div>
       {showSummary &&
         <div data-selection-summary className="pointer-events-none absolute bottom-8 left-[72px] right-3 z-10 mx-auto flex w-fit max-w-[calc(100%-84px)] items-center gap-2 rounded-2xl bg-[#12382fed] px-2.5 py-2 text-xs text-secondary shadow-lg backdrop-blur-sm sm:bottom-14 sm:left-0 sm:right-0 sm:max-w-[calc(100%-180px)] sm:gap-6 sm:px-5 sm:py-3">
@@ -511,7 +520,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
           {action}
         </div>}
       {pickSigef && <Button className="absolute left-[88px] top-[68px] z-10 max-w-[62%] bg-primary px-3 text-xs text-white shadow hover:bg-foreground" onClick={()=>setPickSigef(false)}>
-        {locale==="pt-br"?"Toque na parcela SIGEF · Cancelar":locale==="en"?"Tap a SIGEF parcel · Cancel":"Toca la parcela SIGEF · Cancelar"}
+        {locale==="pt-br"?"Toque dentro do contorno azul · Cancelar":locale==="en"?"Tap inside a blue outline · Cancel":"Toca dentro del contorno azul · Cancelar"}
       </Button>}
       <MapHelp title={t.help} close={t.close} guide={t.guide} />
       <div className="absolute left-1/2 top-[68px] w-fit max-w-[58%] -translate-x-1/2 text-center text-xs">
@@ -553,7 +562,7 @@ export function MapWorkspace({ locale }: { locale: Locale }) {
         const [w,s,e,n]=extent(record.rings[0]);
         map.current?.fitBounds([[w,s],[e,n]],{padding:65,maxZoom:21});
       }}/>
-      <BoundaryLayers host={toolbar} picking={pickSigef} setPicking={setPickSigef} blocked={walking || cutting}
+      <BoundaryLayers host={editToolbar} picking={pickSigef} setPicking={setPickSigef} blocked={walking || cutting}
         onParcel={(parcel,code)=>{
           const rings=parcel.coordinates.map(r=>r.slice(0,-1).map(([x,y])=>[x,y])
             .filter(([x,y],i,a)=>!i || x!==a[i-1][0] || y!==a[i-1][1]));

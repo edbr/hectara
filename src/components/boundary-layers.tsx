@@ -3,7 +3,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { createPortal } from "react-dom";
-import { Layers, Check, Scan, ScanLine } from "lucide-react";
+import { Layers, Check, Scan, LandPlot } from "lucide-react";
 import { messages, type Locale } from "@/i18n/locales";
 import { watchSigef, type SigefStatus } from "@/features/boundaries/sigef";
 import { archiveLayers, cityCoverage, colors, installArchive, type Overlay } from "@/features/boundaries/tiles";
@@ -178,14 +178,15 @@ export function BoundaryLayers(props: Props & {
     toggle("saopaulo");
   }
   const spHere = sp && inSP && props.zoom >= 14;
-  const pickLabel=picking ? translate(locale,["Cancelar SIGEF","Cancel SIGEF","Cancelar SIGEF"]) :
-    translate(locale,["Selecionar lote SIGEF","Select SIGEF parcel","Seleccionar lote SIGEF"]);
+  const pickLabel=translate(locale,["Parcela","Parcel","Parcela"]);
+  const pickHint=picking ? translate(locale,["Cancelar seleção SIGEF","Cancel SIGEF selection","Cancelar selección SIGEF"]) :
+    translate(locale,["Selecionar parcela do SIGEF no mapa","Select a SIGEF parcel on the map","Seleccionar una parcela SIGEF en el mapa"]);
   return (
     <div className="my-2 rounded-xl border">
       {props.host && createPortal(
-        <Button disabled={!ready || blocked} aria-label={pickLabel} title={pickLabel} aria-pressed={picking} onClick={startPicking}
-          className="order-first flex-col gap-0.5 rounded-2xl border bg-white/95 px-1 py-1.5 text-[10px] font-bold text-primary aria-pressed:bg-primary aria-pressed:text-white disabled:opacity-50">
-          <ScanLine size={19} aria-hidden />SIGEF
+        <Button disabled={!ready || blocked} aria-label={pickLabel} title={pickHint} aria-pressed={picking} onClick={startPicking}
+          className="order-first flex-col gap-0.5 rounded-xl px-0.5 py-1 text-[10px] leading-3 md:text-[11px] aria-pressed:bg-primary aria-pressed:text-white disabled:opacity-50">
+          <LandPlot size={19} aria-hidden />{pickLabel}
         </Button>, props.host)}
       <div className="flex items-center gap-1 p-1">
         <Button className="flex-1 gap-2 px-2" aria-label={t.layers} aria-expanded={open}
